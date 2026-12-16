@@ -147,6 +147,38 @@ export type Database = {
         }
         Relationships: []
       }
+      business_cash_opening: {
+        Row: {
+          first_request_key: string
+          opening_reserve: number
+          recorded_at: string
+          retained_from_sales: number
+          singleton: boolean
+        }
+        Insert: {
+          first_request_key: string
+          opening_reserve: number
+          recorded_at?: string
+          retained_from_sales: number
+          singleton?: boolean
+        }
+        Update: {
+          first_request_key?: string
+          opening_reserve?: number
+          recorded_at?: string
+          retained_from_sales?: number
+          singleton?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "business_cash_opening_first_request_key_fkey"
+            columns: ["first_request_key"]
+            isOneToOne: true
+            referencedRelation: "business_redistributions"
+            referencedColumns: ["request_key"]
+          },
+        ]
+      }
       business_purchases: {
         Row: {
           currency: string

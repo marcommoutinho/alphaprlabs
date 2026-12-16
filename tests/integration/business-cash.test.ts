@@ -28,6 +28,51 @@ it("restricts reads and recording to admins and prevents direct edits even for a
   }
   expect((await db.from("business_cash").select("*")).error?.code).toBe("42501");
   expect((await db.from("business_redistributions").select("*")).error?.code).toBe("42501");
+  expect((await db.from("business_cash_opening").select("*")).error?.code).toBe("42501");
+  expect((await db.from("business_cash_opening").insert({
+    first_request_key: randomUUID(), opening_reserve: 1, retained_from_sales: 0,
+  })).error?.code).toBe("42501");
+});
+
+it("corrects the first split once and applies the next purchase against the outside reserve", () => {
+  // An isolated ledger so the test can start with one split even after
+  // other suites have added thousands of purchases to the local database.
+  const migrations = [
+    "20261216180000_business_cash", "20261216202500_reconcile_business_cash", "20261216213500_business_opening_reserve",
+  ].map((name) => readFileSync(`supabase/migrations/${name}.sql`, "utf8")
+    .replace(/public\.(?!profiles|business_records_guard|is_admin)/g, "opening_test.")).join("\n");
+  const key = randomUUID();
+  const insert = `insert into opening_test.business_cash_opening
+    (first_request_key, opening_reserve, retained_from_sales) values ('${key}', 5000, 0)`;
+  const result = psql(`
+    begin;
+    create schema opening_test;
+    create table opening_test.business_purchases (recorded_at timestamptz default clock_timestamp(), total_cost numeric(14,2));
+    create table opening_test.business_sales (revenue numeric(14,2));
+    insert into opening_test.business_sales values (12000);
+    ${migrations}
+    set local "request.jwt.claims" to '{"sub":"${admin}","role":"authenticated"}';
+    select 'original', distributed from opening_test.record_business_redistribution(
+      '${key}', (select revision from opening_test.admin_business_cash()), '12000');
+    select revision as old from opening_test.admin_business_cash() \\gset
+    ${insert};
+    select 'corrected', collected || '/' || reserve || '/' || all_time_sales from opening_test.admin_business_cash();
+    select 'revision', revision <> :'old'::uuid from opening_test.admin_business_cash();
+    select 'ledger', string_agg(distributed || '/' || previous_reserve || '/' || final_reserve, ',')
+      from opening_test.admin_business_redistributions(current_date-1, current_date+1);
+    select 'original_kept', final_reserve from opening_test.business_redistributions where request_key = '${key}';
+    do $$ begin ${insert}; raise exception 'accepted twice'; exception when unique_violation then null; end $$;
+    insert into opening_test.business_purchases (total_cost) values (1234.56);
+    select 'after_purchase', collected || '/' || reserve from opening_test.admin_business_cash();
+    insert into opening_test.business_sales values (50);
+    select 'next_split', distributed from opening_test.record_business_redistribution(
+      gen_random_uuid(), (select revision from opening_test.admin_business_cash()), '3765.44');
+    rollback;
+  `);
+  expect(result).toMatchObject({
+    original: "0.00", corrected: "0.00/5000.00/12000.00", revision: "t",
+    ledger: "12000.00/5000.00/5000.00", original_kept: "12000.00", after_purchase: "0.00/3765.44", next_split: "50.00",
+  });
 });
 
 it("reconciles all recorded revenue once while preserving reserves, payouts and post-launch costs", () => {

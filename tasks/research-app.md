@@ -589,6 +589,10 @@ selected dates. There is no new tab or payment transfer.
   The shared CAD counter opens at full historical sales. Each subsequent
   sale adds its revenue once, including entries dated earlier. All-time
   sales, period reports, costs and gross profit retain their full history.
+- Marco confirmed an existing purchase reserve separate from recorded sales.
+  This opening reserve adds to cash on hand without changing revenue, profit
+  or the amount of sales available for the first redistribution. Record it
+  separately from any funds held back from sales.
 - The amount kept is the final reserve, including the unspent prior reserve.
   The prior reserve cannot be distributed. Keeping all new cash is allowed.
   The admin reviews both amounts before recording. Recording resets the

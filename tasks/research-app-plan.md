@@ -968,3 +968,11 @@ admin app. Invitations, researcher access and reminders stay unchanged.
   journey with `npm run test:e2e -- tests/e2e/business-cash.spec.ts --workers=1`
   because it uses the shared local cash balance. The existing daylight-saving
   reminder test failed on both the prior and current code.
+- `20261216213500_business_opening_reserve` supports the one-time opening
+  correction confirmed by Marco. Only the database owner can enter it.
+  Ledger reports the corrected amounts under the original receipt. The
+  original and the correction stay immutable. Reconcile all sales plus the
+  outside opening reserve less effective payouts, purchases since launch
+  and remaining reserve. Use the corrected Ledger amounts for the first
+  payout. The earlier migration predates the correction and must not be
+  reused as a reconciliation script.
