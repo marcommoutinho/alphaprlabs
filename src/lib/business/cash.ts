@@ -16,7 +16,8 @@ export function cashSplit(cash: Pick<Cash, "reserve" | "collected">, input: stri
   return { prior, pool, valid, keep, added: keep.minus(prior), distribute: pool.minus(keep) };
 }
 
-export function purchaseReserve(reserve: string, cost: string | null) {
-  const balance = new Dec(reserve).minus(cost ?? 0);
-  return { left: Dec.max(balance, 0), short: Dec.max(balance.negated(), 0) };
+export function purchaseReserve(cash: Pick<Cash, "reserve" | "collected">, cost: string | null) {
+  const balance = new Dec(cash.reserve).minus(cost ?? 0);
+  const short = Dec.max(balance.negated(), 0);
+  return { left: Dec.max(balance, 0), short, collected: new Dec(cash.collected).minus(short) };
 }

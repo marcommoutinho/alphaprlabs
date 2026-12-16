@@ -44,10 +44,10 @@ export function CashPanel({ cash }: { cash: Cash }) {
           <span className="text-ink-2">Purchase reserve</span><strong data-testid="cash-reserve">{amount(cash.reserve)}</strong>
         </div>
         <div className="flex flex-wrap justify-between gap-x-2">
-          <span className="text-ink-2">Available to distribute</span><strong className="text-done">{amount(receipts)}</strong>
+          <span className="text-ink-2">Available to distribute</span><strong className="text-done">{amount(Dec.max(0, receipts))}</strong>
         </div>
       </div>
-      <Button size="md" className="col-span-2 self-center rounded-[16px] laptop:col-span-1" disabled={receipts.isZero()} onClick={() => setOpening(cash)}>
+      <Button size="md" className="col-span-2 self-center rounded-[16px] laptop:col-span-1" disabled={receipts.lte(0)} onClick={() => setOpening(cash)}>
         Redistribute cash
       </Button>
       <Sheet open={!!opening} onOpenChange={(open) => { if (!open && !saving) close(); }}>

@@ -15,23 +15,27 @@ test("cash from sale to review, reserve, purchase and Ledger", async ({ page }, 
   const email = uniqueEmail("cash");
   const admin = await ensureAccount({ email, name: "Cash Tester", role: "admin" });
   const db = await signedInClient(email);
+  const read = async () => (await db.rpc("admin_business_cash").single().throwOnError()).data;
+  // The local inventory suites can leave a large deficit. Cover it with
+  // sales of this fixture's own free stock before reviewing a new split.
+  const cover = Decimal.max(0, new Decimal((await read()).collected).negated()).div(1_000_000).ceil().toNumber();
   const today = businessToday();
   const peptide = await serviceClient().from("peptides").insert({
     name: "Cash " + randomUUID().slice(0, 8), information: "Fixture", available: true,
   }).select("id").single().throwOnError();
   const item = await db.rpc("record_business_purchase", {
-    p_idempotency_key: randomUUID(), p_received_on: today, p_quantity: 3, p_unit_cost: "0",
+    p_idempotency_key: randomUUID(), p_received_on: today, p_quantity: 3 + cover, p_unit_cost: "0",
     p_peptide_id: peptide.data.id, p_strength_mg: "10",
   }).single().throwOnError();
   const itemId = item.data.stock_item_id;
-  async function sell() {
+  async function sell(quantity = 1, price = "5000.99") {
     const { error } = await recordPreviewedSale(db, {
       p_idempotency_key: randomUUID(), p_stock_item_id: itemId, p_sold_on: today,
-      p_quantity: 1, p_unit_price: "5000.99", p_buyer_name: "Fixture", p_seller_id: admin,
+      p_quantity: quantity, p_unit_price: price, p_buyer_name: "Fixture", p_seller_id: admin,
     });
     if (error) throw error;
   }
-  const read = async () => (await db.rpc("admin_business_cash").single().throwOnError()).data;
+  if (cover) await sell(cover, "1000000");
   await sell();
   await page.setViewportSize({ width: 375, height: 812 });
   await signInAs(page, APP_ORIGIN, email);
@@ -76,6 +80,7 @@ test("cash from sale to review, reserve, purchase and Ledger", async ({ page }, 
   await dialog.getByTestId("purchase-vials").fill("2");
   await dialog.getByTestId("purchase-cost").fill(target.toFixed(2));
   await expect(dialog.getByTestId("purchase-short")).toContainText(money(target));
+  await expect(dialog.getByTestId("purchase-cash")).toContainText(money(target.negated()));
   await dialog.getByTestId("purchase-cost").fill("500");
   const after = target.minus(1000);
   await expect(dialog.getByTestId("purchase-reserve")).toContainText(money(after));
@@ -88,6 +93,23 @@ test("cash from sale to review, reserve, purchase and Ledger", async ({ page }, 
   await page.goto(APP_ORIGIN + "/admin/business?range=week");
   await expect(page.getByTestId("cash-reserve")).toHaveText(money(after, after.isInteger() ? 0 : 2));
   await shot(page, "cash-business", { animations: "disabled" });
+  await (await hydrated(page.getByRole("button", { name: "Record purchase" }).first())).click();
+  await dialog.getByTestId("purchase-item").selectOption(itemId);
+  await dialog.getByTestId("purchase-vials").fill("1");
+  await dialog.getByTestId("purchase-cost").fill(after.plus("25.50").toFixed(2));
+  await expect(dialog.getByTestId("purchase-reserve")).toContainText("$0.00");
+  await expect(dialog.getByTestId("purchase-short")).toContainText("$25.50");
+  await expect(dialog.getByTestId("purchase-cash")).toContainText(money("-25.50"));
+  await dialog.getByTestId("record-purchase").click();
+  await expect(dialog).toHaveCount(0);
+  await expect(panel.getByTestId("cash-counter")).toContainText(money("-25.50"));
+  await expect(panel).toContainText("Available to distribute$0");
+  await expect(open).toBeDisabled();
+  expect(await read()).toMatchObject({ collected: "-25.50", reserve: "0.00", all_time_sales: before.all_time_sales });
+  await sell(1, "30.00");
+  await page.reload();
+  await expect(panel.getByTestId("cash-counter")).toContainText("$4.50");
+  await expect(open).toBeEnabled();
   await page.goto(APP_ORIGIN + "/admin/ledger");
   const history = page.getByTestId("cash-history");
   await history.locator("summary").click();

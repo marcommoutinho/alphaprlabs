@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { beforeAll, expect, it } from "vitest";
 import { loadCash, redistributions } from "@/lib/business/cash-service";
 import { anonClient, ensureAccount, signedInClient, uniqueEmail } from "../support/local-supabase";
@@ -29,7 +30,33 @@ it("restricts reads and recording to admins and prevents direct edits even for a
   expect((await db.from("business_redistributions").select("*")).error?.code).toBe("42501");
 });
 
-it("splits once, checks the reviewed balance, preserves sales and spends only the reserve", () => {
+it("reconciles all recorded revenue once while preserving reserves, payouts and post-launch costs", () => {
+  const migration = readFileSync("supabase/migrations/20261216202500_reconcile_business_cash.sql", "utf8");
+  const result = psql(`
+    begin;
+    select coalesce(sum(revenue), 0) as sales from public.business_sales \\gset
+    select coalesce(sum(distributed), 0) as paid from public.business_redistributions \\gset
+    update public.business_cash set collected=0, reserve=0, opened_at=clock_timestamp();
+    ${migration}
+    select 'opened', collected = :sales - :paid from public.business_cash;
+    insert into public.business_redistributions
+      (request_key, previous_revision, collected, previous_reserve, final_reserve, recorded_by)
+      values (gen_random_uuid(), gen_random_uuid(), 123.45, 0, 23.45, '${admin}');
+    update public.business_cash set collected=15, reserve=23.45, opened_at='2000-01-01';
+    select coalesce(sum(total_cost), 0) as spent from public.business_purchases where recorded_at >= '2000-01-01' \\gset
+    select revision as old_revision from public.business_cash \\gset
+    ${migration}
+    select 'reconciled', collected = :sales - :paid - 123.45 - :spent and reserve = 23.45
+      and revision <> :'old_revision'::uuid from public.business_cash;
+    select collected as reconciled from public.business_cash \\gset
+    ${migration}
+    select 'once', collected = :reconciled and reserve = 23.45 from public.business_cash;
+    rollback;
+  `);
+  expect(result).toMatchObject({ opened: "t", reconciled: "t", once: "t" });
+});
+
+it("splits once, preserves sales and debits purchases against reserve then cash", () => {
   // All changes to the shared balance and stock roll back together.
   const key = randomUUID();
   const revision = randomUUID();
@@ -80,11 +107,14 @@ it("splits once, checks the reviewed balance, preserves sales and spends only th
     select 'stale_sale', revision <> :'pre_sale'::uuid from public.admin_business_cash();
     select 'purchase', replayed from public.record_business_purchase(gen_random_uuid(),'2026-08-03',1,'3000',:'item');
     ${balance("short")}
-    select 'keep_all', distributed from ${split("1400.02", randomUUID(), current)};
+    select 'keep_all', distributed from ${split("899.99", randomUUID(), current)};
     ${balance("kept")}
     select 'usd', replayed from public.record_business_purchase_fx(gen_random_uuid(), '2026-08-26', 3, 'USD',
       :'cad', '9.20', :'rate', '2026-08-26', :'item');
-    select 'converted', reserve::numeric = 1400.02 - (3 * :'cad'::numeric) from public.admin_business_cash();
+    select 'converted', reserve::numeric = 899.99 - (3 * :'cad'::numeric) from public.admin_business_cash();
+    select 'over', replayed from public.record_business_purchase(gen_random_uuid(),'2026-08-28',1,'900',:'item');
+    select 'deficit', collected::numeric = -0.01 - (3 * :'cad'::numeric) and reserve::numeric = 0 from public.admin_business_cash();
+    ${attempt("negative", split("0", randomUUID(), current))}
     reset role;
     select 'profit', gross_profit from public.business_sales where stock_item_id=:'item';
     rollback;
@@ -93,7 +123,7 @@ it("splits once, checks the reviewed balance, preserves sales and spends only th
     low: "22023", high: "22023", precision: "22023", split: "7000.01/4000.00", settled: "0.00/4000.00",
     same: "t", conflict: "AP005", stale: "AP050", empty: "22023", history: "Cash Admin/7000.01/1000.00/4000.00",
     purchase_replay: "t", bought: "0.00/2499.97", sale: "f", sold: "1400.02/2499.97", sales_delta: "1400.02",
-    replay: "t", after_replay: "1400.02/2499.97", stale_sale: "t", short: "1400.02/0.00",
-    keep_all: "0.00", kept: "0.00/1400.02", usd: "f", converted: "t", profit: "400.00",
+    replay: "t", after_replay: "1400.02/2499.97", stale_sale: "t", short: "899.99/0.00",
+    keep_all: "0.00", kept: "0.00/899.99", usd: "f", converted: "t", deficit: "t", negative: "22023", profit: "400.00",
   });
 });

@@ -32,6 +32,7 @@ export type SaleFormData = {
 /** What the Record purchase sheet opens with. */
 export type PurchaseFormData = {
   reserve: string;
+  collected: string;
   today: string;
   items: RecordItem[];
   peptides: { id: string; name: string }[];
@@ -69,6 +70,7 @@ export async function purchaseFormData(db: Db, today: string): Promise<PurchaseF
   ]);
   return {
     reserve: cash.reserve,
+    collected: cash.collected,
     today,
     items,
     peptides: library

@@ -585,17 +585,19 @@ asked for the build and authorized the production release. Admins use
 Business → Redistribute cash. Ledger shows recorded redistributions for the
 selected dates. There is no new tab or payment transfer.
 
-- The shared CAD counter starts at zero on deployment. Sales recorded
-  afterward increase the counter, including entries dated earlier. All-time
+- Marco chose to count all recorded sales as unredistributed at launch.
+  The shared CAD counter opens at full historical sales. Each subsequent
+  sale adds its revenue once, including entries dated earlier. All-time
   sales, period reports, costs and gross profit retain their full history.
 - The amount kept is the final reserve, including the unspent prior reserve.
   The prior reserve cannot be distributed. Keeping all new cash is allowed.
   The admin reviews both amounts before recording. Recording resets the
   counter to zero and carries the final reserve into the next period.
-- Use the existing Record purchase form. Inventory purchases consume the
-  reserve at their recorded CAD cost. The launch assumption is that any
-  shortfall is funded separately. The form previews the gap and the counter
-  stays unchanged. There is no separate purchase simulation in the app.
+- Purchases recorded from launch use the remaining reserve first, then
+  reduce collected cash by the shortfall. Record purchase previews the gap
+  and the resulting counter using the same CAD cost as inventory. A deficit
+  carries forward. Nothing can be distributed until the counter is positive.
+  Purchases recorded before launch do not reduce the opening balance.
 - Cash is independent of seller and reporting period. Ledger history uses
   the time of recording in Toronto. The record includes who made the split,
   the amount collected, the two reserve amounts and the amount distributed.

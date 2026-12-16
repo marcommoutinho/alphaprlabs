@@ -946,15 +946,19 @@ Marco approved the [Claude Code artifact](../docs/design/cash-redistribution/cla
 and asked to build and go live. The release covers the existing private
 admin app. Invitations, researcher access and reminders stay unchanged.
 
-- Apply `20261216180000_business_cash` before the app. The shared CAD
-  counter and reserve start at zero when the migration commits. Each new
-  sale or purchase updates the balance in its original transaction. There
-  is no replay of previous sales or purchases.
+- The original `20261216180000_business_cash` migration opened the pool
+  at zero at 1:06 p.m. Eastern. Marco subsequently selected full sales as
+  the opening balance and directed purchase shortfalls to collected cash.
+  Apply `20261216202500_reconcile_business_cash` to implement both choices.
+  Reconcile all revenue less payouts, purchases recorded from the original
+  launch and the remaining reserve. Preserve the current reserve and expire
+  old reviews. Sales and purchases still update cash in their own transaction.
 - Business shows all-time sales and the cash available for a split. The
   server checks the reviewed balance and records a single immutable entry.
   A changed balance needs a fresh review. Retrying a saved entry returns
   the original result. Ledger groups this history by the selected date
-  range. Record purchase previews the remaining reserve and any shortfall.
+  range. Record purchase previews the remaining reserve, any shortfall and
+  the resulting counter. A negative counter leaves zero available to split.
 - Verify sales, cost and profit totals across the migration and check the
   production aliases. Do not create sample accounting entries in production.
   An app rollback can leave the migration in place so new sales and purchases

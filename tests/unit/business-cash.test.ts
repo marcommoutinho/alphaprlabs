@@ -20,10 +20,15 @@ it("rejects grouped, ambiguous or fractional cent amounts", () => {
   }
 });
 
-it("shows the amount outside the reserve without a negative balance", () => {
-  expect(purchaseReserve("0.30", null).left.toFixed(2)).toBe("0.30");
-  expect(purchaseReserve("0.30", "0.20").left.toFixed(2)).toBe("0.10");
-  expect(purchaseReserve("0.30", "0.30").short.isZero()).toBe(true);
-  expect(purchaseReserve("0.30", "0.31").short.toFixed(2)).toBe("0.01");
-  expect(purchaseReserve("0.30", "0.31").left.isZero()).toBe(true);
+it("uses the reserve first and carries any shortfall against collected cash", () => {
+  const cash = { reserve: "0.30", collected: "0.20" };
+  expect(purchaseReserve(cash, null).left.toFixed(2)).toBe("0.30");
+  expect(purchaseReserve(cash, "0.20").left.toFixed(2)).toBe("0.10");
+  expect(purchaseReserve(cash, "0.30").collected.toFixed(2)).toBe("0.20");
+  const purchase = purchaseReserve(cash, "0.31");
+  expect(purchase.short.toFixed(2)).toBe("0.01");
+  expect(purchase.left.isZero()).toBe(true);
+  expect(purchase.collected.toFixed(2)).toBe("0.19");
+  expect(purchaseReserve(cash, "0.51").collected.toFixed(2)).toBe("-0.01");
+  expect(cashSplit({ reserve: "0", collected: "-0.01" }, "0").valid).toBe(false);
 });
