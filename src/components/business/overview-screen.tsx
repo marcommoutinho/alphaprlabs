@@ -5,6 +5,7 @@ import { NowBlock } from "@/components/alpha/now-block";
 import { StateGlyph } from "@/components/alpha/state-glyph";
 import { money } from "@/lib/alpha/format";
 import { initialsOf } from "@/lib/app/identity";
+import type { Cash } from "@/lib/business/cash-service";
 import type { OverviewData } from "@/lib/business/load";
 import {
   bestDayLine,
@@ -34,6 +35,7 @@ import { BUSINESS_MAIN, SALES_HREF, STOCK_HREF } from "./frame";
 import { MonthByMonth } from "./month-by-month";
 import { PeriodControl } from "./period-control";
 import { StockNavCount } from "./stock-nav-count";
+import { CashPanel } from "./cash-panel";
 
 const ON_INK_LINE = "border-[color:color-mix(in_oklab,currentColor_12%,transparent)]";
 
@@ -59,11 +61,13 @@ function Money({ amount, onInk = false, className, testId }: { amount: string; o
  */
 export function OverviewScreen({
   data,
+  cash,
   period,
   today,
   admin,
 }: {
   data: OverviewData;
+  cash: Cash;
   period: Period;
   today: string;
   admin: { name: string };
@@ -74,6 +78,7 @@ export function OverviewScreen({
       <StockNavCount low={low.length} />
       <PhoneHeader admin={admin} period={period} today={today} />
       <LaptopHeader period={period} today={today} />
+      <CashPanel cash={cash} />
       {data.kind === "period" ? (
         <>
           <PeriodPhone overview={data.overview} stock={data.stock} low={low} recent={data.recent} sellers={data.sellers} />

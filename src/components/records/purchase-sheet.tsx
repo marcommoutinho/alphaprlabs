@@ -12,6 +12,7 @@ import { Sheet, SheetClose, SheetContent } from "@/components/alpha/sheet";
 import { useAlphaToast } from "@/components/alpha/toast";
 import { recordPurchaseAction } from "@/app/(private)/admin/inventory/actions";
 import { money } from "@/lib/alpha/format";
+import { purchaseReserve } from "@/lib/business/cash";
 import {
   COST_INVALID,
   parseCad,
@@ -130,6 +131,7 @@ function PurchaseEntry({
   const rateError = rateLoad?.status === "error" ? { error: "Couldn't get the Bank of Canada rate. Try again in a moment.", retry: true } : rateLoad?.status === "ready" && rateLoad.data.error ? rateLoad.data : null;
   const quantity = vialsOf(vials);
   const now = purchaseNow({ quantity, currency, cost, rate: fx?.rate ?? null, onHand: isNew ? 0 : (item?.onHand ?? 0) });
+  const { left, short } = purchaseReserve(data.reserve, now.total);
 
   const check = (): Problems => {
     const found: Problems = {};
@@ -374,6 +376,8 @@ function PurchaseEntry({
           lines={[
             ...(usd ? [{ key: "usd", label: now.usdLine?.label ?? "In USD", amount: now.usdLine?.amount ?? "—", testId: "purchase-usd-line" }] : []),
             { key: "after", label: "Per vial in CAD · stock after", amount: now.perVialAfter ?? "—", testId: "purchase-after" },
+            { key: "reserve", label: "Reserve left", amount: money(left), testId: "purchase-reserve" },
+            ...(short.gt(0) ? [{ key: "short", label: "Short by", amount: money(short), testId: "purchase-short" }] : []),
           ]}
         />
       </NowBlock>

@@ -20,6 +20,11 @@ Project. Concept selection remains the next step; build approval is unchanged.
 
 ## Interface design before implementation
 
+On 2026-12-16 Marco specified that the Claude Code designer owns every UI
+design, including cash redistribution and purchase reserves. Codex must never
+design the UI. The designer publishes a private Claude Artifact. Marco reviews
+the direct Claude link and approves the design before implementation.
+
 Marco directed on 2026-09-11 that the interface be designed in Claude Design
 before any application implementation. The [UI/UX requirements brief](../../../development/docs/design/alpha-pr-labs/research-app-brief.md)
 contains workflows, functional areas, data, permissions and states without
@@ -572,3 +577,34 @@ view-only support access lasting until revoked: “yes, this is approved.”
 
 This approval covers the product scope. It does not record an implementation,
 deployment, or launch as completed.
+
+## Cash redistribution (Marco, 2026-12-16)
+
+Marco approved the [Claude Code design](../docs/design/cash-redistribution/claude-cash-redistribution.html),
+asked for the build and authorized the production release. Admins use
+Business → Redistribute cash. Ledger shows recorded redistributions for the
+selected dates. There is no new tab or payment transfer.
+
+- The shared CAD counter starts at zero on deployment. Sales recorded
+  afterward increase the counter, including entries dated earlier. All-time
+  sales, period reports, costs and gross profit retain their full history.
+- The amount kept is the final reserve, including the unspent prior reserve.
+  The prior reserve cannot be distributed. Keeping all new cash is allowed.
+  The admin reviews both amounts before recording. Recording resets the
+  counter to zero and carries the final reserve into the next period.
+- Use the existing Record purchase form. Inventory purchases consume the
+  reserve at their recorded CAD cost. The launch assumption is that any
+  shortfall is funded separately. The form previews the gap and the counter
+  stays unchanged. There is no separate purchase simulation in the app.
+- Cash is independent of seller and reporting period. Ledger history uses
+  the time of recording in Toronto. The record includes who made the split,
+  the amount collected, the two reserve amounts and the amount distributed.
+
+## Remaining improvements under discussion (Marco, 2026-12-16)
+
+- Reduce how much text people need to read to use the app. Marco is
+  considering a full redesign.
+- Let admins record several vials in one sale. The current form accepts a
+  quantity for one peptide and strength. Confirm whether a sale needs to
+  combine different peptides or strengths, each with its own quantity and
+  price.

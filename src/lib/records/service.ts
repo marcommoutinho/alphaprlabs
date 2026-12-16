@@ -1,6 +1,7 @@
 import "server-only";
 import { keysetRows, type PageOptions } from "@/lib/keyset";
 import { listStockLevels } from "@/lib/business/service";
+import { loadCash } from "@/lib/business/cash-service";
 import { listSellers } from "@/lib/inventory/sellers";
 import { listBuyerAccounts, type Db } from "@/lib/inventory/service";
 import { sellerOptions, defaultSeller } from "@/lib/inventory/seller-screens";
@@ -30,6 +31,7 @@ export type SaleFormData = {
 
 /** What the Record purchase sheet opens with. */
 export type PurchaseFormData = {
+  reserve: string;
   today: string;
   items: RecordItem[];
   peptides: { id: string; name: string }[];
@@ -62,8 +64,11 @@ export async function saleFormData(db: Db, adminId: string, today: string): Prom
 }
 
 export async function purchaseFormData(db: Db, today: string): Promise<PurchaseFormData> {
-  const [items, library, suppliers] = await Promise.all([recordItems(db, today), listAdminPeptides(db), listSuppliers(db)]);
+  const [items, library, suppliers, cash] = await Promise.all([
+    recordItems(db, today), listAdminPeptides(db), listSuppliers(db), loadCash(db),
+  ]);
   return {
+    reserve: cash.reserve,
     today,
     items,
     peptides: library

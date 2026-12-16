@@ -13,6 +13,7 @@ import { Sheet, SheetClose, SheetContent } from "@/components/alpha/sheet";
 import { Skeleton } from "@/components/alpha/skeleton";
 import { BUSINESS_MAIN, BUSINESS_PATH, OUTSIDE_HREF } from "@/components/business/frame";
 import { money } from "@/lib/alpha/format";
+import type { Redistribution } from "@/lib/business/cash-service";
 import { checkCustomRange, CUSTOM_MAX_DAYS, type DateRange } from "@/lib/business/period";
 import {
   byDay,
@@ -55,6 +56,7 @@ import { RecordButton } from "./record-provider";
 export type LedgerSeller = { key: string; name: string | null; vials: number; revenue: string; cost: string; grossProfit: string };
 
 export type LedgerData = {
+  history: Redistribution[];
   today: string;
   view: LedgerView;
   /** Each seller's totals for the range (and item): the seller menu. */
@@ -160,6 +162,7 @@ export function LedgerScreen({ data }: { data: LedgerData }) {
         {summaryLine(view, totals)}
       </p>
 
+      {data.history.length > 0 && <CashHistory rows={data.history} />}
       {view.group === "day" ? <DayView data={data} /> : <MonthView data={data} />}
 
       {sales ? (
@@ -171,6 +174,30 @@ export function LedgerScreen({ data }: { data: LedgerData }) {
         </p>
       ) : null}
     </main>
+  );
+}
+
+const cashDate = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "America/Toronto", dateStyle: "medium", timeStyle: "short",
+});
+
+function CashHistory({ rows }: { rows: Redistribution[] }) {
+  return (
+    <details className="mx-3 mt-3 rounded-[16px] border border-line bg-surface px-4 text-sm laptop:mx-0" data-testid="cash-history">
+      <summary className="cursor-pointer py-3 font-semibold">Redistributions · {rows.length}</summary>
+      {rows.map((row) => (
+        <div key={row.request_key} className="flex flex-wrap items-center justify-between gap-2 border-t border-line py-3">
+          <div>
+            <time dateTime={row.recorded_at}>{cashDate.format(new Date(row.recorded_at))}</time>
+            <div className="text-ink-2">{row.recorded_by_name}</div>
+          </div>
+          <div className="ml-auto text-right tabular-nums">
+            <div className="font-semibold text-done">Distributed {money(row.distributed)}</div>
+            <div className="text-ink-2">Reserve held {money(row.final_reserve)}</div>
+          </div>
+        </div>
+      ))}
+    </details>
   );
 }
 

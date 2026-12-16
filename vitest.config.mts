@@ -15,6 +15,7 @@ import { defineConfig } from "vitest/config";
 // other files, a sign-up or sign-in waiting on those locks deadlocks with the
 // fixture and Auth answers 500 "Database error creating new user".
 const EXCLUSIVE = [
+  "tests/integration/business-cash.test.ts",
   "tests/integration/support-grants-rls.test.ts",
   "tests/integration/inventory-access.test.ts",
   // Read-only owner SQL through psql (no fixture), kept apart all the same.

@@ -939,3 +939,28 @@ setup and must not be changed independently by parallel makers.
   15-minute grace. Planner sized for up to ~1,000 active plans. Reviewed over
   one review and five rechecks (final CLEAN). Next: real-iPhone test, then set
   REMINDERS_ENABLED=true in Vercel.
+
+## Cash redistribution release · 2026-12-16
+
+Marco approved the [Claude Code artifact](../docs/design/cash-redistribution/claude-cash-redistribution.html)
+and asked to build and go live. The release covers the existing private
+admin app. Invitations, researcher access and reminders stay unchanged.
+
+- Apply `20261216180000_business_cash` before the app. The shared CAD
+  counter and reserve start at zero when the migration commits. Each new
+  sale or purchase updates the balance in its original transaction. There
+  is no replay of previous sales or purchases.
+- Business shows all-time sales and the cash available for a split. The
+  server checks the reviewed balance and records a single immutable entry.
+  A changed balance needs a fresh review. Retrying a saved entry returns
+  the original result. Ledger groups this history by the selected date
+  range. Record purchase previews the remaining reserve and any shortfall.
+- Verify sales, cost and profit totals across the migration and check the
+  production aliases. Do not create sample accounting entries in production.
+  An app rollback can leave the migration in place so new sales and purchases
+  keep updating the balance.
+- Local checks covered authorization, retries, stale balances, carried funds,
+  CAD and converted USD costs, and nine browser journeys. Run the cash
+  journey with `npm run test:e2e -- tests/e2e/business-cash.spec.ts --workers=1`
+  because it uses the shared local cash balance. The existing daylight-saving
+  reminder test failed on both the prior and current code.

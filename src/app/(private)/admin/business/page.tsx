@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { OverviewScreen } from "@/components/business/overview-screen";
 import { OverviewSkeleton } from "@/components/business/overview-skeleton";
 import { requireAdmin } from "@/lib/auth/session";
+import { loadCash } from "@/lib/business/cash-service";
 import { loadOverview } from "@/lib/business/load";
 import { periodQuery, readPeriod, type Period } from "@/lib/business/period";
 import { businessToday } from "@/lib/inventory/screens";
@@ -38,6 +39,7 @@ export default async function BusinessPage({ searchParams }: { searchParams: Sea
 
 async function Overview({ period, query, today }: { period: Period; query: string; today: string }) {
   const admin = await requireAdmin(`/admin/business${query ? `?${query}` : ""}`);
-  const data = await loadOverview(await createClient(), period, today);
-  return <OverviewScreen data={data} period={period} today={today} admin={{ name: admin.name }} />;
+  const db = await createClient();
+  const [data, cash] = await Promise.all([loadOverview(db, period, today), loadCash(db)]);
+  return <OverviewScreen data={data} cash={cash} period={period} today={today} admin={{ name: admin.name }} />;
 }

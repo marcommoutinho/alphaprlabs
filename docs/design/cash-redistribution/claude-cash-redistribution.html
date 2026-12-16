@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Draft preview: cash redistribution and purchase reserve</title>
+<style>
+:root{--paper:#f2f2ee;--surf:#fff;--ink:#0d0e10;--sec:#464950;--line:#dcdcd5;--blue:#60a5fa;--green:#15803d;--gsoft:#dcfce7;--warn:#b45309}
+[data-theme=dark]{--paper:#0c0d0f;--surf:#16181b;--ink:#f3f3f0;--sec:#b4b7be;--line:#2a2d32;--green:#4ade80;--gsoft:#12301f;--warn:#fbbf24}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.4 Geist,system-ui,-apple-system,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.rev{background:#0a0b0d;color:#f3f3f0;display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:8px 12px;font-size:13px;border-bottom:2px dashed #60a5fa;color-scheme:dark}
+.rev b{background:#60a5fa;color:#0a0b0d;padding:2px 8px;border-radius:6px;letter-spacing:.08em}
+.rev span{min-width:0;color:#b4b7be;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rev label{display:flex;align-items:center;gap:8px;min-width:0;white-space:nowrap;color:#f3f3f0}
+.rev select,.rev button{-webkit-appearance:none;appearance:none;margin:0;background-color:#16181b;color:#f3f3f0;-webkit-text-fill-color:#f3f3f0;opacity:1;border:1px solid #4b5059;border-radius:8px;padding:6px 12px;min-height:40px;line-height:1.2;white-space:nowrap;cursor:pointer}
+.rev select{flex:1;min-width:0;padding-right:30px;text-overflow:ellipsis;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23f3f3f0' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center;background-size:12px 8px}
+.rev option{background:#16181b;color:#f3f3f0}
+.rev button{min-width:64px;text-align:center}
+.rev button[aria-pressed=true]{background-color:#60a5fa;border-color:#60a5fa;color:#0a0b0d;-webkit-text-fill-color:#0a0b0d;font-weight:600}
+@media(max-width:519px){.rev{grid-template-columns:auto minmax(0,1fr) auto}.rev span{grid-column:2/-1}.rev label{grid-column:1/3}.rev button{grid-column:3}}
+main{max-width:480px;margin:0 auto;padding:16px 12px 48px}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tile{background:var(--surf);border:1px solid var(--line);border-radius:20px;padding:12px}
+.lab{font-size:12px;color:var(--sec);text-transform:uppercase;letter-spacing:.05em}
+.num{font-size:clamp(21px,6.6vw,28px);font-weight:650;letter-spacing:-.02em;line-height:1.15}
+.tag{display:inline-block;font-size:11px;padding:2px 7px;border-radius:99px;border:1px solid var(--line);color:var(--sec);margin-top:4px}
+.tag.g{background:var(--gsoft);color:var(--green);border-color:transparent}
+ol.steps{list-style:none;display:flex;gap:4px;padding:0;margin:14px 0 10px;font-size:12px;color:var(--sec)}
+.steps li{flex:1 1 0;min-width:0;border-top:3px solid var(--line);padding-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:359px){ol.steps{font-size:11px;gap:3px}}
+.steps li[aria-current]{border-color:var(--blue);color:var(--ink);font-weight:600}
+.sheet{background:var(--surf);border:1px solid var(--line);border-radius:28px;padding:18px 16px}
+h1{font-size:18px;margin:0 0 12px;outline:0}
+.bar{display:flex;height:36px;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:var(--paper)}
+.bar i{display:block;transition:width .25s}
+.c{background:repeating-linear-gradient(45deg,var(--ink) 0 4px,var(--sec) 4px 8px)}
+.a{background:var(--blue)}.d{background:var(--green)}
+.p{background:repeating-linear-gradient(45deg,var(--blue) 0 4px,transparent 4px 8px)}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0 4px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px}
+input[type=range]{width:100%;height:44px;margin:6px 0;accent-color:var(--blue)}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
+.chips button{background:transparent;border:1px solid var(--line);border-radius:99px;padding:8px 12px;min-height:40px;cursor:pointer}
+.chips button[aria-pressed=true]{border-color:var(--ink);font-weight:600}
+.btns{display:flex;gap:8px;margin-top:16px}
+.btn{flex:1 1 0;min-width:0;padding:6px 10px;line-height:1.2;text-align:center;min-height:48px;border-radius:16px;border:1px solid var(--line);background:transparent;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px}
+.btn.pri{background:var(--blue);color:#0a0b0d;border-color:var(--blue)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+svg{flex:none;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+dl{margin:0}dl div{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 12px;padding:10px 0;border-bottom:1px solid var(--line)}
+dt{color:var(--sec)}dd{margin:0 0 0 auto;font-weight:600;text-align:right}
+dl .key dd{font-size:20px}.pos{color:var(--green)}
+.ok{width:52px;height:52px;border-radius:50%;background:var(--gsoft);color:var(--green);display:grid;place-items:center;margin-bottom:10px}
+.ok svg{width:28px;height:28px}
+.amt{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:16px;padding:0 14px;margin:12px 0 8px;font-size:22px;font-weight:600}
+.amt input{flex:1;min-width:0;border:0;background:transparent;height:52px;outline:0}
+.amt:focus-within{outline:3px solid var(--blue)}
+.amt.bad{border-color:var(--warn)}
+.msg{min-height:22px;font-size:14px;color:var(--sec);margin:8px 0 0}.msg.w{color:var(--warn);font-weight:600}
+.hint{font-size:13px;color:var(--sec);margin:8px 0 0}
+</style>
+</head>
+<body>
+<div class="rev" role="region" aria-label="Design review bar">
+<b>DRAFT</b><span>Sample data · draft labels</span>
+<label>State <select id="state"><option value="0">Decide</option><option value="1">Review</option><option value="2">Recorded</option><option value="3">Purchase</option></select></label>
+<button id="theme" aria-pressed="false">Dark</button>
+</div>
+<main>
+<div class="tiles">
+<div class="tile"><div class="lab">All-time sales</div><div class="num">$38,500</div><span class="tag">Never resets</span></div>
+<div class="tile"><div class="lab">Cash counter · CAD</div><div class="num" data-v="cash" aria-live="polite"></div><span class="tag" id="ctag"></span></div>
+</div>
+<ol class="steps" id="steps"><li>1 Decide</li><li>2 Review</li><li>3 Recorded</li><li>4 Purchase</li></ol>
+
+<section class="sheet" data-step="0" aria-labelledby="h0">
+<h1 id="h0" tabindex="-1">How much to keep for purchases?</h1>
+<div class="bar" aria-hidden="true"><i class="c" id="bc"></i><i class="a" id="ba"></i><i class="d" id="bd"></i></div>
+<div class="pair">
+<div><div class="lab"><span class="dot a"></span>Keep</div><div class="num" data-v="res"></div><span class="tag"><span class="dot c"></span>incl. $1,000 carried</span></div>
+<div><div class="lab"><span class="dot d"></span>Distribute</div><div class="num pos" data-v="dist"></div><span class="tag">of $11,000 pool</span></div>
+</div>
+<label class="lab" for="rng">Final reserve</label>
+<input type="range" id="rng" min="1000" max="11000" step="500" value="4000">
+<div class="chips" id="chips"><button data-r="1000">$1,000</button><button data-r="4000">$4,000</button><button data-r="6000">$6,000</button><button data-r="8000">$8,000</button></div>
+<div class="btns"><button class="btn pri" data-go="1">Review</button></div>
+</section>
+
+<section class="sheet" data-step="1" aria-labelledby="h1">
+<h1 id="h1" tabindex="-1">Review</h1>
+<dl>
+<div><dt>Collected this period</dt><dd>$10,000</dd></div>
+<div><dt>Prior reserve (kept)</dt><dd>$1,000</dd></div>
+<div><dt>Added to reserve</dt><dd>+<span data-v="add"></span></dd></div>
+<div class="key"><dt>Final reserve</dt><dd data-v="res"></dd></div>
+<div class="key"><dt>To distribute</dt><dd class="pos" data-v="dist"></dd></div>
+</dl>
+<div class="btns"><button class="btn" data-go="0">Edit</button><button class="btn pri" id="rec">Record</button></div>
+<p class="hint">Simulation only. Nothing is paid out.</p>
+</section>
+
+<section class="sheet" data-step="2" aria-labelledby="h2">
+<div class="ok"><svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg></div>
+<h1 id="h2" tabindex="-1">Recorded · simulated</h1>
+<dl>
+<div class="key"><dt>Distributed</dt><dd class="pos" data-v="dist"></dd></div>
+<div class="key"><dt>Reserve held</dt><dd data-v="res"></dd></div>
+<div><dt>Cash counter</dt><dd>$0</dd></div>
+<div><dt>All-time sales</dt><dd>$38,500 · unchanged</dd></div>
+</dl>
+<div class="btns"><button class="btn" data-replay><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/></svg>Replay</button><button class="btn pri" data-go="3">Try a purchase</button></div>
+</section>
+
+<section class="sheet" data-step="3" aria-labelledby="h3">
+<h1 id="h3" tabindex="-1">Try a purchase</h1>
+<div class="lab">Reserve left</div><div class="num" data-v="left" aria-live="polite"></div>
+<div class="bar" aria-hidden="true" style="margin-top:8px"><i class="a" id="pl"></i><i class="p" id="pp"></i></div>
+<label class="amt"><span aria-hidden="true">$</span><span class="lab" style="position:absolute;left:-999em">Purchase amount</span><input id="amt" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0.00" aria-describedby="msg" value="1500"></label>
+<div class="chips" id="pch"><button data-a="500">$500</button><button data-a="1500">$1,500</button><button data-a="5000">$5,000</button></div>
+<p class="msg" id="msg" role="status"></p>
+<div class="btns"><button class="btn" data-replay><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/></svg>Replay</button><button class="btn pri" id="buy">Simulate</button></div>
+<p class="hint">Sales and cash counter are not affected.</p>
+</section>
+</main>
+<script>
+const POOL=11000,CARRY=1000,COLLECTED=10000;
+let st={step:0,res:4000,rec:false,spent:0};
+const $=id=>document.getElementById(id),f=n=>'$'+n.toLocaleString('en-CA',Number.isInteger(n)?{}:{minimumFractionDigits:2,maximumFractionDigits:2}),all=(q,fn)=>document.querySelectorAll(q).forEach(fn);
+function parseAmt(){const el=$('amt'),s=el.value.trim();if(el.validity&&el.validity.badInput)return{c:0,err:'Enter a number, like 1500 or 1499.99'};if(!s)return{c:0,err:''};const n=Number(s);if(!isFinite(n)||n<0)return{c:0,err:'Enter an amount of $0 or more'};const x=n*100,c=Math.round(x);if(Math.abs(x-c)>1e-9*Math.max(1,x))return{c:0,err:'Use up to 2 decimal places (cents)'};return{c,err:''}}
+function draw(focus){
+  const add=st.res-CARRY,dist=POOL-st.res,leftC=st.res*100-Math.round(st.spent*100),left=leftC/100,rec=st.rec;
+  const v={res:st.res,add,dist,left,cash:rec?0:COLLECTED};
+  all('[data-v]',e=>e.textContent=f(v[e.dataset.v]));
+  all('[data-step]',e=>e.hidden=+e.dataset.step!==st.step);
+  [...$('steps').children].forEach((li,i)=>i===st.step?li.setAttribute('aria-current','step'):li.removeAttribute('aria-current'));
+  $('state').value=st.step;
+  $('ctag').textContent=rec?'New period':'This period';$('ctag').className='tag'+(rec?' g':'');
+  $('bc').style.width=CARRY/POOL*100+'%';$('ba').style.width=add/POOL*100+'%';$('bd').style.width=dist/POOL*100+'%';
+  $('rng').value=st.res;$('rng').setAttribute('aria-valuetext','Keep '+f(st.res)+', distribute '+f(dist));
+  all('#chips button',b=>b.setAttribute('aria-pressed',+b.dataset.r===st.res));
+  const p=parseAmt(),amtC=p.c,amt=amtC/100,over=!p.err&&amtC>leftC,m=$('msg');
+  $('pl').style.width=(over?left:left-amt)/st.res*100+'%';$('pp').style.width=(over?0:amt)/st.res*100+'%';
+  m.className='msg'+(over||p.err?' w':'');$('amt').setAttribute('aria-invalid',!!p.err);$('amt').parentNode.classList.toggle('bad',!!p.err);
+  m.textContent=p.err||(over?'Short by '+f((amtC-leftC)/100):amtC?'Leaves '+f((leftC-amtC)/100)+' in reserve':st.spent?'Spent so far '+f(st.spent):'');
+  $('buy').disabled=!!p.err||!amtC||over;
+  if(focus)$('h'+st.step).focus();
+}
+function go(n){st.step=n;if(n>=2)st.rec=true;else{st.rec=false;st.spent=0}draw(true)}
+all('[data-go]',b=>b.onclick=()=>go(+b.dataset.go));
+all('[data-replay]',b=>b.onclick=()=>{st={step:0,res:4000,rec:false,spent:0};$('amt').value=1500;draw(true)});
+$('rec').onclick=()=>go(2);
+$('state').onchange=e=>go(+e.target.value);
+$('rng').oninput=e=>{st.res=+e.target.value;draw()};
+all('#chips button',b=>b.onclick=()=>{st.res=+b.dataset.r;draw()});
+all('#pch button',b=>b.onclick=()=>{$('amt').value=b.dataset.a;draw()});
+$('amt').oninput=()=>draw();
+$('buy').onclick=()=>{const p=parseAmt(),sC=Math.round(st.spent*100);if(!p.err&&p.c>0&&p.c<=st.res*100-sC){st.spent=(sC+p.c)/100;$('amt').value='';draw()}};
+const th=$('theme'),setT=d=>{document.documentElement.dataset.theme=d?'dark':'light';th.setAttribute('aria-pressed',d)};
+th.onclick=()=>setT(document.documentElement.dataset.theme!=='dark');
+setT(matchMedia('(prefers-color-scheme:dark)').matches);
+draw();
+</script>
+</body>
+</html>

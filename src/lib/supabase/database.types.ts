@@ -123,6 +123,30 @@ export type Database = {
           },
         ]
       }
+      business_cash: {
+        Row: {
+          collected: number
+          opened_at: string
+          reserve: number
+          revision: string
+          singleton: boolean
+        }
+        Insert: {
+          collected?: number
+          opened_at?: string
+          reserve?: number
+          revision?: string
+          singleton?: boolean
+        }
+        Update: {
+          collected?: number
+          opened_at?: string
+          reserve?: number
+          revision?: string
+          singleton?: boolean
+        }
+        Relationships: []
+      }
       business_purchases: {
         Row: {
           currency: string
@@ -191,6 +215,47 @@ export type Database = {
             columns: ["stock_item_id"]
             isOneToOne: false
             referencedRelation: "business_stock_items"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      business_redistributions: {
+        Row: {
+          collected: number
+          distributed: number | null
+          final_reserve: number
+          previous_reserve: number
+          previous_revision: string
+          recorded_at: string
+          recorded_by: string
+          request_key: string
+        }
+        Insert: {
+          collected: number
+          distributed?: number | null
+          final_reserve: number
+          previous_reserve: number
+          previous_revision: string
+          recorded_at?: string
+          recorded_by: string
+          request_key: string
+        }
+        Update: {
+          collected?: number
+          distributed?: number | null
+          final_reserve?: number
+          previous_reserve?: number
+          previous_revision?: string
+          recorded_at?: string
+          recorded_by?: string
+          request_key?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "business_redistributions_recorded_by_fkey"
+            columns: ["recorded_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -2072,6 +2137,15 @@ export type Database = {
         }
         Returns: Json
       }
+      admin_business_cash: {
+        Args: never
+        Returns: {
+          all_time_sales: string
+          collected: string
+          reserve: string
+          revision: string
+        }[]
+      }
       admin_business_ledger_month_items: {
         Args: {
           p_from: string
@@ -2194,6 +2268,18 @@ export type Database = {
           supplier_key: string
           supplier_name: string
           total: string
+        }[]
+      }
+      admin_business_redistributions: {
+        Args: { p_from: string; p_to: string }
+        Returns: {
+          collected: string
+          distributed: string
+          final_reserve: string
+          previous_reserve: string
+          recorded_at: string
+          recorded_by_name: string
+          request_key: string
         }[]
       }
       admin_business_sale_preview: {
@@ -2789,6 +2875,18 @@ export type Database = {
           purchase_id: string
           replayed: boolean
           stock_item_id: string
+        }[]
+      }
+      record_business_redistribution: {
+        Args: {
+          p_final_reserve: string
+          p_request_key: string
+          p_revision: string
+        }
+        Returns: {
+          distributed: string
+          final_reserve: string
+          replayed: boolean
         }[]
       }
       record_business_sale: {

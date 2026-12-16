@@ -1,6 +1,7 @@
 import { LedgerScreen, type LedgerData } from "@/components/records/ledger-screen";
 import { OpenRecordFromUrl } from "@/components/records/record-provider";
 import { requireAdmin } from "@/lib/auth/session";
+import { redistributions } from "@/lib/business/cash-service";
 import { stockLevelOf } from "@/lib/business/service";
 import { businessToday } from "@/lib/inventory/screens";
 import { listSellerTotals } from "@/lib/inventory/sellers";
@@ -29,11 +30,12 @@ export default async function LedgerPage({ searchParams }: { searchParams: Searc
   const db = await createClient();
   const filter = { ...view.range, seller: view.seller, item: view.item };
 
-  const [sellerTotals, entries, months, item] = await Promise.all([
+  const [sellerTotals, entries, months, item, history] = await Promise.all([
     listSellerTotals(db, { from: view.range.from, to: view.range.to, stockItemId: view.item }),
     view.group === "day" ? (view.tab === "sales" ? ledgerSales(db, filter) : ledgerPurchases(db, filter)) : Promise.resolve(null),
     view.group === "month" ? ledgerMonthItems(db, view.tab, filter) : Promise.resolve(null),
     view.item ? stockLevelOf(db, today, view.item) : Promise.resolve(null),
+    redistributions(db, view.range),
   ]);
 
   const sellers = sellerTotals.map((row) => ({
@@ -45,6 +47,7 @@ export default async function LedgerPage({ searchParams }: { searchParams: Searc
     grossProfit: row.grossProfit,
   }));
   const data: LedgerData = {
+    history,
     today,
     view,
     sellers,
