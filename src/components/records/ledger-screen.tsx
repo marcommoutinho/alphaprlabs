@@ -408,7 +408,34 @@ function DayView({ data }: { data: LedgerData }) {
   );
 }
 
+function SaleReceipt({ sale }: { sale: LedgerSale }) {
+  return (
+    <details open className="px-4 py-3" data-testid="sale-receipt">
+      <summary className="min-h-11 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+        <span className="flex justify-between gap-2 text-base font-semibold">
+          <span className="min-w-0 [overflow-wrap:anywhere]">{sale.buyerName || "Outside buyer"}</span>
+          <span>{money(sale.revenue)}</span>
+        </span>
+        <span className="mt-1 block text-[13px] text-ink-3">
+          {sale.items?.length} items · {sale.sellerName} · <span className="text-ink-2">{money(sale.grossProfit)} profit</span>
+        </span>
+      </summary>
+      <div className="mt-2 flex flex-col gap-3 border-t border-line pt-2 text-[14px]">
+        {sale.items?.map((item) => (
+          <div key={item.id} className="flex justify-between gap-2" data-testid="receipt-item">
+            <span className="min-w-0 [overflow-wrap:anywhere]">{item.item} · {item.quantity} × {money(item.unitPrice)}</span>
+            <span className="shrink-0">{money(item.revenue)}</span>
+          </div>
+        ))}
+        <div className="flex justify-between gap-2"><span>Cost</span><span>− {money(sale.cost)}</span></div>
+        <div className="flex justify-between gap-2 font-semibold"><span>Gross profit</span><span>{money(sale.grossProfit)}</span></div>
+      </div>
+    </details>
+  );
+}
+
 function SaleRow({ sale }: { sale: LedgerSale }) {
+  if (sale.items) return <div data-testid="ledger-sale-row"><SaleReceipt sale={sale} /></div>;
   return (
     <div className="flex items-center gap-3 px-4 py-3" data-testid="ledger-sale-row">
       <span className="min-w-0 flex-1">
@@ -467,7 +494,12 @@ function SalesTable({ days }: { days: { day: string; totals: Totals; entries: Le
         </thead>
         <tbody className="divide-y divide-line">
           {days.flatMap((day) =>
-            day.entries.map((sale, index) => (
+            day.entries.map((sale, index) => sale.items ? (
+              <tr key={sale.id} data-testid="ledger-table-row">
+                <td className={cn(td, "align-top font-mono text-[13px]")}>{index === 0 ? dayShort(day.day) : ""}</td>
+                <td colSpan={6}><SaleReceipt sale={sale} /></td>
+              </tr>
+            ) : (
               <tr key={sale.id} data-testid="ledger-table-row">
                 <td className={cn(td, "font-mono text-[13px]")}>{index === 0 ? dayShort(day.day) : ""}</td>
                 <td className={cn(td, "truncate font-semibold")}>{sale.item}</td>

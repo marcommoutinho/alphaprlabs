@@ -126,12 +126,14 @@ export function DateButton({
   value,
   max,
   onChange,
+  disabled,
   label,
   className,
   testId,
 }: {
   value: string;
   max: string;
+  disabled?: boolean;
   onChange: (value: string) => void;
   label: string;
   className?: string;
@@ -147,6 +149,7 @@ export function DateButton({
         data-testid={testId}
         value={value}
         max={max}
+        disabled={disabled}
         required
         onChange={(event) => onChange(event.currentTarget.value)}
         className="absolute inset-0 size-full cursor-pointer text-base opacity-0"

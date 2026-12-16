@@ -83,6 +83,8 @@ test("a sale records the seller chosen; the Ledger's seller menu shows each sell
     await expect(group.getByRole("button", { name: "Kwame" })).toHaveCount(0);
     await group.getByRole("button", { name: "Natasha" }).click();
   }
+  // Both sellers must fall within the September range checked below.
+  await dialog.getByTestId("sale-date").fill("2026-09-11");
   await dialog.getByTestId("buyer-input").fill("Clinic 9");
   await dialog.getByTestId("sale-vials").fill("3");
   await dialog.getByTestId("sale-price").fill("40");

@@ -392,3 +392,54 @@ test("a researcher can't open the Ledger, the record sheets' reads or the old pa
     expect(response.text).not.toContain("Priya");
   }
 });
+
+for (const width of [320, 390, 1280]) {
+  test(`multi-item sale at ${width}px keeps the buyer, validates per item and opens one Ledger receipt`, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 320 ? 680 : 844 });
+    await page.emulateMedia({ colorScheme: width === 1280 ? "dark" : "light" });
+    const [day] = await freeDays();
+    const first = await newItem(5, "10", day);
+    const second = await newItem(3, "20", day);
+    await signInAdmin(page);
+    await page.goto(`${APP_ORIGIN}/admin/inventory?record=sale&recordItem=${first.id}`);
+    const dialog = sheet(page);
+    const lines = dialog.getByTestId("sale-line");
+    await dialog.getByTestId("sale-date").fill(day);
+    await dialog.getByTestId("buyer-input").fill("Test sale " + width);
+    await dialog.getByTestId("sale-vials").fill("2");
+    await dialog.getByTestId("sale-price").fill("50");
+    const add = dialog.getByRole("button", { name: "Add item" });
+    await add.click();
+    const next = lines.nth(1);
+    await expect(next.getByTestId("sale-item").locator(`option[value="${first.id}"]`)).toBeDisabled();
+    await next.getByTestId("sale-item").selectOption(second.id);
+    await next.getByTestId("sale-price").fill("32.55");
+    await next.getByTestId("sale-vials").fill("4");
+    const submit = dialog.getByTestId("record-sale");
+    await expect(submit).toBeDisabled();
+    await expect(next.getByTestId("sale-vials-error")).toHaveText("Only 3 on hand.");
+    await next.getByRole("button", { name: "Fewer" }).click();
+    await add.click();
+    await lines.nth(2).getByRole("button", { name: /Remove/ }).click();
+    await expect(lines).toHaveCount(2);
+    await expect(dialog.getByTestId("buyer-input")).toHaveValue("Test sale " + width);
+    await expect(submit).toHaveText("Record sale · $197.65");
+    await expect(dialog.getByTestId("sale-gross-profit")).toHaveText("$117.65");
+    await lines.first().scrollIntoViewIfNeeded();
+    await shot(page, `multi-sale-${width}`, false);
+    expect(await lines.evaluateAll((cards) => cards.every((card) => card.scrollWidth <= card.clientWidth))).toBe(true);
+    await dialog.getByRole("button", { name: "Cost detail" }).click();
+    await expect(dialog.getByTestId("sale-cost-line")).toHaveCount(2);
+    await submit.click();
+    await page.getByRole("status").getByRole("button", { name: "View" }).click();
+    await expect(page.getByTestId("ledger-summary")).toContainText("1 sale · 5 vials · $197.65");
+    const receipt = page.locator('[data-testid="sale-receipt"]:visible');
+    await expect(receipt.getByTestId("receipt-item")).toHaveCount(2);
+    await expect(receipt).toContainText(first.label);
+    await expect(receipt).toContainText(second.label);
+    await expect(receipt).toContainText("$117.65");
+    await shot(page, `multi-ledger-${width}`, false);
+    await receipt.locator("summary").click();
+    await expect(receipt.getByTestId("receipt-item").first()).toBeHidden();
+  });
+}

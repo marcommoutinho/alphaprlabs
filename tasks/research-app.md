@@ -606,11 +606,22 @@ selected dates. There is no new tab or payment transfer.
   the time of recording in Toronto. The record includes who made the split,
   the amount collected, the two reserve amounts and the amount distributed.
 
+## Multi-item sales (Marco, 2026-12-16)
+
+Marco approved the [Claude Code design](../docs/design/multi-item-sales/claude-multi-item-sales.html)
+and asked to go live after verification.
+
+In Record sale, choose the buyer, seller and date once. Add several
+products or strengths. Each item has its own stock check, number of
+vials and CAD price per vial. For more of the same strength, change the
+quantity on its existing line. A zero price is valid for a sample.
+
+One save records the whole sale or nothing. The Ledger shows one
+expandable receipt. Filtering by item shows just that item’s contribution.
+Reports count one sale, and each stock item keeps its own cost and profit.
+Collected cash increases by the total revenue. The reserve stays unchanged.
+
 ## Remaining improvements under discussion (Marco, 2026-12-16)
 
 - Reduce how much text people need to read to use the app. Marco is
   considering a full redesign.
-- Let admins record several vials in one sale. The current form accepts a
-  quantity for one peptide and strength. Confirm whether a sale needs to
-  combine different peptides or strengths, each with its own quantity and
-  price.

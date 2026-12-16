@@ -331,6 +331,39 @@ export type Database = {
           },
         ]
       }
+      business_sale_items: {
+        Row: {
+          position: number
+          receipt_id: string
+          sale_id: string
+        }
+        Insert: {
+          position: number
+          receipt_id: string
+          sale_id: string
+        }
+        Update: {
+          position?: number
+          receipt_id?: string
+          sale_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "business_sale_items_receipt_id_fkey"
+            columns: ["receipt_id"]
+            isOneToOne: false
+            referencedRelation: "business_sales"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "business_sale_items_sale_id_fkey"
+            columns: ["sale_id"]
+            isOneToOne: true
+            referencedRelation: "business_sales"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       business_sales: {
         Row: {
           buyer_name: string
@@ -2193,6 +2226,7 @@ export type Database = {
           month: string
           no_supplier: number
           peptide_name: string
+          receipt_entries: number
           revenue: string
           row_key: string
           stock_item_id: string
@@ -2236,9 +2270,11 @@ export type Database = {
           buyer_type: string
           cost: string
           gross_profit: string
+          line_position: number
           original_buyer_name: string
           peptide_name: string
           quantity: number
+          receipt_id: string
           recorded_at: string
           revenue: string
           sale_id: string
@@ -2936,6 +2972,23 @@ export type Database = {
         Returns: {
           replayed: boolean
           sale_id: string
+        }[]
+      }
+      record_business_sale_items: {
+        Args: {
+          p_buyer_name?: string
+          p_buyer_profile_id?: string
+          p_idempotency_key: string
+          p_items: Json
+          p_seller_id: string
+          p_sold_on: string
+        }
+        Returns: {
+          gross_profit: string
+          replayed: boolean
+          revenue: string
+          sale_id: string
+          vials: number
         }[]
       }
       release_invitation: { Args: { p_id: string }; Returns: undefined }

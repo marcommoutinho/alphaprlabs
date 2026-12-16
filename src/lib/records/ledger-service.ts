@@ -3,7 +3,7 @@ import { keysetRows, type PageOptions } from "@/lib/keyset";
 import type { Db } from "@/lib/inventory/service";
 import type { Database } from "@/lib/supabase/database.types";
 import type { DateRange } from "@/lib/business/period";
-import { itemLabel, NO_SELLER, NO_SELLER_KEY, type LedgerPurchase, type LedgerSale, type LedgerTab, type MonthItem } from "./ledger";
+import { saleTotals, itemLabel, NO_SELLER, NO_SELLER_KEY, type LedgerPurchase, type LedgerSale, type LedgerTab, type MonthItem } from "./ledger";
 
 // A7 / A14 / D5 Ledger reads, admin only: each is a database function that
 // checks is_admin() itself (20260929100000_records.sql), on top of the page's
@@ -35,7 +35,24 @@ export async function ledgerSales(db: Db, filter: LedgerFilter, options: PageOpt
     "sales",
     options,
   );
-  return rows.map((row) => ({
+  // Group after reading every page. An item filter deliberately returns
+  // just that line so costs, quantities and totals stay item-specific.
+  const groups = new Map<string, SaleRow[]>();
+  for (const row of rows) {
+    const group = groups.get(row.receipt_id);
+    if (group) group.push(row);
+    else groups.set(row.receipt_id, [row]);
+  }
+  return Array.from(groups.values(), (group) => {
+    if (group.length === 1) return toLedgerSale(group[0]);
+    const items = group.sort((a, b) => a.line_position - b.line_position).map(toLedgerSale);
+    const { vials, revenue, cost, grossProfit } = saleTotals(items);
+    return { ...items[0], items, quantity: vials, revenue, cost, grossProfit };
+  });
+}
+
+function toLedgerSale(row: SaleRow): LedgerSale {
+  return {
     id: row.sale_id,
     sortKey: row.sort_key,
     soldOn: row.sold_on,
@@ -51,7 +68,7 @@ export async function ledgerSales(db: Db, filter: LedgerFilter, options: PageOpt
     buyerType: row.buyer_type === "account" ? "account" : "outside",
     buyerName: row.buyer_name ?? "",
     originalBuyerName: row.original_buyer_name,
-  }));
+  };
 }
 
 /** Every purchase received in the range (one item when given), newest first. */
@@ -107,6 +124,7 @@ export async function ledgerMonthItems(db: Db, tab: LedgerTab, filter: LedgerFil
     itemId: row.stock_item_id,
     item: itemLabel(row.peptide_name, row.strength_mg),
     entries: Number(row.entries),
+    receiptEntries: Number(row.receipt_entries),
     vials: Number(row.vials),
     // Sales rows have no purchase total and purchase rows no revenue (null).
     revenue: row.revenue ?? "0.00",

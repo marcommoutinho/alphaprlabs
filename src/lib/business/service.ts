@@ -1,7 +1,7 @@
 import "server-only";
 import { keysetRows, type PageOptions } from "@/lib/keyset";
 import { stockItemLabel } from "@/lib/inventory/rules";
-import { SALE_COLUMNS, toSale, type Db, type SaleRecord, type SaleRow } from "@/lib/inventory/service";
+import { RECEIPT_COLUMNS, toReceipt, type Db, type SaleRecord, type SaleRow } from "@/lib/inventory/service";
 import type { Database } from "@/lib/supabase/database.types";
 import type { DateRange } from "./period";
 
@@ -139,13 +139,13 @@ export async function purchaseSuppliers(db: Db, range: DateRange, options: PageO
 export async function recentSales(db: Db, limit: number): Promise<SaleRecord[]> {
   const { data, error } = await db
     .from("business_sales")
-    .select(SALE_COLUMNS)
+    .select(RECEIPT_COLUMNS).is("parent", null)
     .order("sold_on", { ascending: false })
     .order("recorded_at", { ascending: false })
     .limit(limit)
     .overrideTypes<SaleRow[], { merge: false }>();
   if (error) throw new Error(`Could not load recent sales: ${error.message}`);
-  return data.map(toSale);
+  return data.map(toReceipt);
 }
 
 export type ThresholdResult =

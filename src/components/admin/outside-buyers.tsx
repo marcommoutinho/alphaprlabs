@@ -103,10 +103,10 @@ export function OutsideSalesView({
             <div key={sale.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3" data-testid="sale-row">
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[16px] font-semibold">
-                  {itemLabels.get(sale.stockItemId) ?? "—"} × {sale.quantity.toLocaleString("en-CA")}
+                  {(sale.items ?? [sale]).map((item) => `${itemLabels.get(item.stockItemId) ?? "—"} × ${item.quantity.toLocaleString("en-CA")}`).join(" · ")}
                 </span>
                 <span className="mt-0.5 block truncate font-mono text-[12px] text-ink-2" data-testid="sale-line">
-                  {shortDate(sale.soldOn)} · {sellerLine(sale)} · {money(sale.unitPrice)} ea
+                  {shortDate(sale.soldOn)} · {sellerLine(sale)}{sale.items ? null : ` · ${money(sale.unitPrice)} ea`}
                 </span>
               </span>
               <span className="shrink-0 text-right">

@@ -333,6 +333,32 @@ export function validateSale(input: unknown, today: string): { ok: true; value: 
   };
 }
 
+/** Accept the original single-item payload and a receipt with shared header fields.
+ * Only item-specific values come from the lines, even for a direct action POST. */
+export function validateSaleEntry(input: unknown, today: string): { ok: true; lines: ValidSale[] } | { ok: false; error: string } {
+  if (!input || typeof input !== "object" || !("items" in input)) {
+    const single = validateSale(input, today);
+    return single.ok ? { ok: true, lines: [single.value] } : single;
+  }
+  if (!Array.isArray(input.items) || !input.items.length) return { ok: false, error: SALE_ITEM_REQUIRED };
+  const seen = new Set<string>();
+  const lines: ValidSale[] = [];
+  for (const item of input.items) {
+    const line = validateSale({
+      ...input,
+      stockItemId: item?.stockItemId,
+      quantity: item?.quantity,
+      unitPrice: item?.unitPrice,
+      expectedAllocation: item?.expectedAllocation,
+    }, today);
+    if (!line.ok) return line;
+    if (seen.has(line.value.stockItemId)) return { ok: false, error: SALE_ITEM_REQUIRED };
+    seen.add(line.value.stockItemId);
+    lines.push(line.value);
+  }
+  return { ok: true, lines };
+}
+
 export type ValidLink = { saleId: string; profileId: string; sameName: boolean };
 
 /**

@@ -82,6 +82,8 @@ export type PurchaseLot = {
 export type SaleAllocation = { purchaseId: string; quantity: number; unitCost: string; receivedOn: string };
 
 export type SaleRecord = {
+  /** Present only for a complete multi-item receipt. */
+  items?: SaleRecord[];
   id: string;
   stockItemId: string;
   soldOn: string;
@@ -143,7 +145,13 @@ export const SALE_COLUMNS =
   "buyer_type, buyer_profile_id, buyer_name, original_buyer_name, seller_id, seller_name, recorded_at, " +
   "business_sale_allocations(purchase_id, quantity, unit_cost::text, received_on, business_purchases(recorded_order))";
 
+// Exclude additional lines before paging recent sales. Fetch them nested
+// with their receipt so a page boundary cannot cut a receipt in half.
+export const RECEIPT_COLUMNS = SALE_COLUMNS +
+  ", parent:business_sale_items!sale_id(), extras:business_sale_items!receipt_id(position, line:business_sales!sale_id(" + SALE_COLUMNS + "))";
+
 export type SaleRow = {
+  extras?: { position: number; line: SaleRow }[];
   id: string;
   stock_item_id: string;
   sold_on: string;
@@ -190,6 +198,20 @@ export const toSale = (row: SaleRow): SaleRecord => ({
     .sort(fifoOrder)
     .map(({ a }) => ({ purchaseId: a.purchase_id, quantity: a.quantity, unitCost: a.unit_cost, receivedOn: a.received_on })),
 });
+
+export function toReceipt(row: SaleRow): SaleRecord {
+  const first = toSale(row);
+  if (!row.extras?.length) return first;
+  const items = [first, ...row.extras.sort((a, b) => a.position - b.position).map(({ line }) => toSale(line))];
+  return {
+    ...first, items,
+    quantity: items.reduce((total, item) => total + item.quantity, 0),
+    revenue: sumAmounts(items.map((item) => item.revenue)),
+    cost: sumAmounts(items.map((item) => item.cost)),
+    grossProfit: sumAmounts(items.map((item) => item.grossProfit)),
+    allocations: items.flatMap((item) => item.allocations),
+  };
+}
 
 /** The most sale rows a page loads; totals are computed in the database over all of them. */
 export const SALES_PAGE_SIZE = 500;
@@ -324,7 +346,8 @@ export type SalesReport = {
 
 /** A7 Sales & gross profit for a period and item: exact totals, the by-item breakdown and the sales. `options.pageSize` pages the totals. */
 export async function listSales(db: Db, filter: SalesFilter = {}, options: PageOptions = {}): Promise<SalesReport> {
-  let sales = db.from("business_sales").select(SALE_COLUMNS, { count: "exact" });
+  let sales = db.from("business_sales").select(filter.stockItemId ? SALE_COLUMNS : RECEIPT_COLUMNS, { count: "exact" });
+  if (!filter.stockItemId) sales = sales.is("parent", null);
   if (filter.from) sales = sales.gte("sold_on", filter.from);
   if (filter.to) sales = sales.lte("sold_on", filter.to);
   if (filter.stockItemId) sales = sales.eq("stock_item_id", filter.stockItemId);
@@ -369,14 +392,14 @@ export async function listSales(db: Db, filter: SalesFilter = {}, options: PageO
     .sort((a, b) => (order.get(a.stockItemId) ?? Infinity) - (order.get(b.stockItemId) ?? Infinity));
   return {
     totals: {
-      sales: byItem.reduce((n, row) => n + row.sales, 0),
+      sales: rows.count ?? rows.data.length,
       vials: byItem.reduce((n, row) => n + row.vials, 0),
       revenue: sumAmounts(byItem.map((row) => row.revenue)),
       cost: sumAmounts(byItem.map((row) => row.cost)),
       grossProfit: sumAmounts(byItem.map((row) => row.grossProfit)),
     },
     byItem,
-    sales: rows.data.map(toSale),
+    sales: rows.data.map(toReceipt),
     salesTruncated: (rows.count ?? 0) > rows.data.length,
     hasPurchases: stock.some((item) => item.purchased > 0),
     hasSales: byItem.length > 0 || stock.some((item) => item.sold > 0),
@@ -552,7 +575,7 @@ export async function replayUsdPurchase(db: Db, entry: UsdPurchaseEntry): Promis
 }
 
 export type SaleResult =
-  | { kind: "recorded"; saleId: string; replayed: boolean }
+  | { kind: "recorded"; saleId: string; replayed: boolean; totals?: { quantity: number; revenue: string; grossProfit: string } }
   | { kind: "insufficient" | "stock_changed"; onHand: number }
   | { kind: Exclude<Refusal, "insufficient" | "stock_changed" | "unknown_peptide" | "rate_changed" | "not_linkable"> | "unsure" };
 
@@ -582,10 +605,35 @@ export async function recordSale(db: Db, sale: ValidSale): Promise<SaleResult> {
       p_expected_allocation: sale.expectedAllocation.map((lot) => ({ purchase_id: lot.purchaseId, quantity: lot.quantity })),
     })
     .single();
-  if (error) {
-    const kind = recordOutcome(error.code);
-    if (kind === "insufficient" || kind === "stock_changed") return { kind, onHand: Number(error.details) || 0 };
-    return { kind: kind === "unknown_peptide" || kind === "rate_changed" || kind === "not_linkable" ? "error" : kind };
-  }
+  if (error) return saleRefusal(error);
   return { kind: "recorded", saleId: data.sale_id, replayed: data.replayed };
+}
+
+function saleRefusal(error: { code: string; details: string }): SaleResult {
+  const kind = recordOutcome(error.code);
+  if (kind === "insufficient" || kind === "stock_changed") return { kind, onHand: Number(error.details) || 0 };
+  return { kind: kind === "unknown_peptide" || kind === "rate_changed" || kind === "not_linkable" ? "error" : kind };
+}
+
+export async function recordSaleEntry(db: Db, lines: ValidSale[]): Promise<SaleResult> {
+  const first = lines[0];
+  if (!first) return { kind: "invalid" };
+  if (lines.length === 1) return recordSale(db, first);
+  const { data, error } = await db.rpc("record_business_sale_items", {
+    p_idempotency_key: first.idempotencyKey,
+    p_sold_on: first.soldOn,
+    p_seller_id: first.sellerId,
+    ...(first.buyer.type === "account" ? { p_buyer_profile_id: first.buyer.profileId } : { p_buyer_name: first.buyer.name }),
+    p_items: lines.map((line) => ({
+      stock_item_id: line.stockItemId,
+      quantity: line.quantity,
+      unit_price: line.unitPrice,
+      expected_allocation: line.expectedAllocation.map((lot) => ({ purchase_id: lot.purchaseId, quantity: lot.quantity })),
+    })),
+  }).single();
+  if (error) return saleRefusal(error);
+  return {
+    kind: "recorded", saleId: data.sale_id, replayed: data.replayed,
+    totals: { quantity: data.vials, revenue: data.revenue, grossProfit: data.gross_profit },
+  };
 }

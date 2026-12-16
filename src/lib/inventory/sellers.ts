@@ -5,8 +5,8 @@ import {
   allPages,
   API_PAGE,
   refusal,
-  SALE_COLUMNS,
-  toSale,
+  RECEIPT_COLUMNS,
+  toReceipt,
   type Db,
   type PageOptions,
   type Refusal,
@@ -143,13 +143,13 @@ export async function listOutsideBuyers(db: Db, search = "", options: PageOption
 export async function listOutsideSales(db: Db, name: string, options: PageOptions = {}): Promise<SaleRecord[]> {
   const rows = await allPages<SaleRow>(
     (after, limit) => {
-      const query = db.from("business_sales").select(SALE_COLUMNS).eq("buyer_type", "outside").eq("buyer_name", name);
+      const query = db.from("business_sales").select(RECEIPT_COLUMNS).is("parent", null).eq("buyer_type", "outside").eq("buyer_name", name);
       return (after ? query.gt("id", after.id) : query).order("id").limit(limit).overrideTypes<SaleRow[], { merge: false }>();
     },
     "outside sales",
     options.pageSize ?? API_PAGE,
   );
   return rows
-    .map(toSale)
+    .map(toReceipt)
     .sort((a, b) => (a.soldOn === b.soldOn ? b.recordedAt.localeCompare(a.recordedAt) : b.soldOn.localeCompare(a.soldOn)));
 }

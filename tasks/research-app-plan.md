@@ -976,3 +976,29 @@ admin app. Invitations, researcher access and reminders stay unchanged.
   and remaining reserve. Use the corrected Ledger amounts for the first
   payout. The earlier migration predates the correction and must not be
   reused as a reconciliation script.
+
+## Multi-item sales release · 2026-12-16
+
+Marco approved [the Claude Code designer’s interactive preview](../docs/design/multi-item-sales/claude-multi-item-sales.html)
+and authorized production after checks. The app keeps the existing Ledger
+filters, day totals, single-item rows, theme and native pickers.
+
+- Apply `20261216220500_multi_item_sales` before the app release.
+  The first sale row identifies the receipt. `business_sale_items` links
+  only additional lines. Historical rows and the original one-item
+  recording function stay intact.
+- The multi-item function locks all affected stock in UUID order. Each
+  line must match its reviewed FIFO allocation. Replays reuse the
+  original line keys. A failed line rolls back stock, cash and allocations
+  for the entire sale. The existing trigger adds each line’s revenue once.
+- Group unfiltered Ledger rows after paging. Count receipts across items
+  for summaries, seller totals and the monthly export. A stock item filter
+  returns only the matching line. Linking an outside buyer from any line
+  links the whole receipt.
+- Local tests cover two strengths, a sample, changed lots, concurrent
+  receipts, lost replies, cash, restricted access, buyer links and historical
+  sales. The production build was exercised in Chromium at 320, 390 and
+  1280 px and WebKit at both phone widths.
+- Verify aggregate sales, profit, stock and cash before and after migration.
+  Keep the mapping and migration on any app rollback. Older app versions
+  can read individual lines but cannot display the grouped receipt.

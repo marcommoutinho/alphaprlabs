@@ -15,7 +15,9 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { addDays } from "@/lib/business/period";
 import { PREVIEW_REQUIRED, PURCHASE_ALREADY_RECORDED, SALE_ALREADY_RECORDED, stockChangedMessage, SUPPLIER_TOO_LONG } from "@/lib/inventory/rules";
 import { SUBMISSION_CONFLICT } from "@/lib/inventory/screens";
-import type { Db } from "@/lib/inventory/service";
+import { listSales, type Db } from "@/lib/inventory/service";
+import { listOutsideBuyers, listOutsideSales, listSellerTotals, linkSale } from "@/lib/inventory/sellers";
+import { salesSummary, salesByDay, businessMonths } from "@/lib/business/service";
 import { expectedAllocation, recordAttempt, SAVE_UNSURE, STOCK_CHANGED, type RecordAttempt, type SalePreview } from "@/lib/records/forms";
 import { byDay, byMonth, saleTotals } from "@/lib/records/ledger";
 import { ledgerMonthItems, ledgerPurchases, ledgerSales } from "@/lib/records/ledger-service";
@@ -389,6 +391,9 @@ describe("the new reads are for admins only", () => {
     const item = await newItem("2026-08-01", 1, "5");
     const range = { p_from: "2026-08-01", p_to: "2026-08-31" };
     const calls = (client: Db) => [
+      client.rpc("record_business_sale_items", {
+        p_idempotency_key: randomUUID(), p_seller_id: id.admin, p_sold_on: range.p_from, p_items: [],
+      }),
       client.rpc("admin_business_sale_preview", { p_stock_item_id: item, p_quantity: 1 }),
       client.rpc("admin_business_ledger_sales", range),
       client.rpc("admin_business_ledger_purchases", range),
@@ -524,5 +529,98 @@ describe("both record actions replay a submission instead of recording it twice"
     expect([first.tone, again.tone].sort()).toEqual(["info", "warn"]);
     expect(await salesOf(item)).toHaveLength(1);
     expect(acting.revalidated).toContain("/admin/ledger");
+  });
+});
+
+describe("multi-item sales", () => {
+  async function line(stockItemId: string, quantity: number, unitPrice: string) {
+    return { stockItemId, quantity: String(quantity), unitPrice, expectedAllocation: expectedAllocation(await preview(stockItemId, quantity)) };
+  }
+
+  it("groups across pages, counts once, filters per item and links the whole receipt from its second item", async () => {
+    const [before, day] = await freeDays();
+    const a = await newItem(before, 1, "2.50");
+    await buy(a, day, 3, "3");
+    const b = await newItem(before, 5, "4.30");
+    const buyerName = "Multi " + randomUUID();
+    const items = [await line(a, 2, "15.01"), await line(b, 1, "0")];
+    const payload = { soldOn: day, sellerId: id.admin, buyerType: "outside", buyerName, items, idempotencyKey: randomUUID() };
+    const submitted = await Promise.all([recordSaleAction(payload), recordSaleAction(payload)]);
+    expect(submitted.map((r) => r.toast)).toEqual(expect.arrayContaining([
+      "Sale recorded · 3 vials · $30.02 · gross profit $20.22", SALE_ALREADY_RECORDED,
+    ]));
+    expect((await recordSaleAction({ ...payload, items: [items[0], { ...items[1], unitPrice: "1" }] })).toast).toBe(SUBMISSION_CONFLICT);
+    const range = { from: day, to: day };
+    const totals = { sales: 1, vials: 3, cost: "9.80", grossProfit: "20.22", revenue: "30.02" };
+    const [receipt] = await ledgerSales(db, range, { pageSize: 1 });
+    const hidden = await (await signedInClient(researcher.email)).from("business_sale_items").select("*").eq("receipt_id", receipt.id);
+    expect(hidden.data).toEqual([]);
+    expect((await db.from("business_sale_items").delete().eq("receipt_id", receipt.id)).error?.code).toBe("42501");
+    expect(receipt.items?.map((item) => item.itemId)).toEqual([a, b]);
+    expect(receipt).toMatchObject({ quantity: 3, cost: "9.80", revenue: "30.02" });
+    expect(await ledgerSales(db, { ...range, item: b })).toMatchObject([{ itemId: b, revenue: "0.00", quantity: 1 }]);
+    expect((await listSales(db, range)).totals).toEqual(totals);
+    expect(await salesSummary(db, range)).toEqual(totals);
+    expect((await salesByDay(db, range))[0]).toMatchObject(totals);
+    expect((await listSellerTotals(db, range))[0]).toMatchObject(totals);
+    expect((await businessMonths(db, range))[0]).toMatchObject(totals);
+    expect(byMonth(await ledgerMonthItems(db, "sales", range))[0].totals.entries).toBe(1);
+    expect(byMonth(await ledgerMonthItems(db, "sales", { ...range, item: b }))[0].totals.entries).toBe(1);
+    expect(await listOutsideBuyers(db, buyerName)).toMatchObject([{ sales: 1, vials: 3 }]);
+    expect(await listOutsideSales(db, buyerName)).toMatchObject([{ quantity: 3, revenue: "30.02" }]);
+    expect(await linkSale(db, { saleId: receipt.items![1].id, profileId: id.researcher, sameName: false })).toEqual({ kind: "linked", count: 1 });
+    expect((await ledgerSales(db, range))[0].items?.map((item) => item.buyerName)).toEqual([researcher.name, researcher.name]);
+    expect((await recordSaleAction(payload)).toast).toBe(SALE_ALREADY_RECORDED);
+  });
+
+  it("rolls the first item back if the last item's FIFO preview changed and rejects repeated picks", async () => {
+    const [before, day] = await freeDays();
+    const a = await newItem(day, 2, "3");
+    const b = await newItem(day, 2, "4");
+    const items = [await line(a, 1, "11"), await line(b, 1, "12")];
+    const payload = { soldOn: day, sellerId: id.admin, buyerType: "account", buyerProfileId: id.researcher, items, idempotencyKey: randomUUID() };
+    expect((await recordSaleAction({ ...payload, items: [items[0], items[0]] })).error).toBeTruthy();
+    const duplicate = { stock_item_id: a, quantity: 1, unit_price: "11", expected_allocation: [] };
+    expect(await sqlState(db.rpc("record_business_sale_items", {
+      p_sold_on: day, p_seller_id: id.admin, p_idempotency_key: payload.idempotencyKey,
+      p_items: [duplicate, duplicate], p_buyer_profile_id: id.researcher,
+    }))).toBe("22023");
+    await buy(b, before, 3, "5");
+    expect((await recordSaleAction(payload)).stockChanged).toEqual({ onHand: 5 });
+    expect(await salesOf(a)).toHaveLength(0);
+    expect(await salesOf(b)).toHaveLength(0);
+    expect((await preview(a, 1)).onHand).toBe(2);
+    items[1] = await line(b, 1, "12");
+    expect((await recordSaleAction(payload)).tone).toBe("info");
+  });
+
+  it("replays the entire receipt after the connection drops even if the items sold out", async () => {
+    const [, soldOn] = await freeDays();
+    const a = await newItem(soldOn, 1, "4");
+    const b = await newItem(soldOn, 1, "5");
+    const request = {
+      idempotencyKey: randomUUID(), soldOn, sellerId: id.admin, buyerType: "outside", buyerName: "Lost reply",
+      items: [await line(a, 1, "7"), await line(b, 1, "8")],
+    };
+    acting.client = await answerLostClient(admin.email, (url) => url.includes("/rpc/record_business_sale_items") ? "dropped" : null);
+    expect((await recordSaleAction(request)).unsure).toBe(true);
+    acting.client = db;
+    expect((await recordSaleAction(request)).toast).toBe(SALE_ALREADY_RECORDED);
+    expect(await salesOf(a)).toHaveLength(1);
+    expect(await salesOf(b)).toHaveLength(1);
+  });
+
+  it("locks opposite item orders consistently and never partly sells a competing receipt", async () => {
+    const [, soldOn] = await freeDays();
+    const a = await newItem(soldOn, 1, "2");
+    const b = await newItem(soldOn, 2, "2");
+    const items = [await line(a, 1, "5"), await line(b, 1, "7")];
+    const results = await Promise.all([items, [...items].reverse()].map((order) => recordSaleAction({
+      idempotencyKey: randomUUID(), soldOn, sellerId: id.admin, buyerType: "outside", buyerName: "Test buyer", items: order,
+    })));
+    expect(results.filter((r) => r.tone === "info")).toHaveLength(1);
+    expect(results.filter((r) => r.stockChanged)).toHaveLength(1);
+    expect(await salesOf(a)).toHaveLength(1);
+    expect(await salesOf(b)).toHaveLength(1);
   });
 });

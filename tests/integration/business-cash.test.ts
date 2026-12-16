@@ -172,3 +172,32 @@ it("splits once, preserves sales and debits purchases against reserve then cash"
     keep_all: "0.00", kept: "0.00/899.99", usd: "f", converted: "t", deficit: "t", negative: "22023", profit: "400.00",
   });
 });
+
+it("credits a multi-item sale exactly once and leaves reserve and cash untouched on a failed line", () => {
+  const key = randomUUID();
+  const result = psql(`
+    begin;
+    insert into public.peptides(name, information, available) values ('Receipt ${key}', 'Fixture', true) returning id as peptide \\gset
+    update public.business_cash set collected = 0, reserve = 100;
+    set local role authenticated;
+    set local "request.jwt.claims" to '{"sub":"${admin}","role":"authenticated"}';
+    select stock_item_id as a from public.record_business_purchase(gen_random_uuid(), '2026-08-01', 3, '5', null, :'peptide', '10') \\gset
+    select stock_item_id as b from public.record_business_purchase(gen_random_uuid(), '2026-08-01', 2, '10', null, :'peptide', '20') \\gset
+    select jsonb_build_array(
+      jsonb_build_object('stock_item_id', :'a'::uuid, 'quantity', 2, 'unit_price', '12.15', 'expected_allocation', ${previewedLotsSql(":'a'", "2")}),
+      jsonb_build_object('stock_item_id', :'b'::uuid, 'quantity', 1, 'unit_price', '40', 'expected_allocation', ${previewedLotsSql(":'b'", "1")})
+    ) as items \\gset
+    select set_config('test.items', :'items', true) as ignored \\gset
+    do $$ begin
+      perform public.record_business_sale_items('${key}', '2026-08-02', '${admin}',
+        jsonb_set(current_setting('test.items')::jsonb, '{1,quantity}', '3'), null, 'Test');
+      raise exception 'accepted a short line';
+    exception when sqlstate 'AP001' then null; end $$;
+    select 'failed', collected || '/' || reserve from public.admin_business_cash();
+    select 'record', replayed from public.record_business_sale_items('${key}', '2026-08-02', '${admin}', :'items', null, 'Test');
+    select 'retry', replayed from public.record_business_sale_items('${key}', '2026-08-02', '${admin}', :'items', null, 'Test');
+    select 'after', collected || '/' || reserve from public.admin_business_cash();
+    rollback;
+  `);
+  expect(result).toMatchObject({ failed: "0.00/65.00", record: "f", retry: "t", after: "64.30/65.00" });
+});

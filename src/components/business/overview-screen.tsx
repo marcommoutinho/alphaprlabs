@@ -267,7 +267,7 @@ function PeriodPhone({
           <div key={sale.id} className="flex items-center gap-3 py-3" data-testid="recent-sale">
             <span className="min-w-0 flex-1">
               <span className="block text-[15px] font-semibold">
-                {labels.get(sale.stockItemId) ?? "Stock item"} × {sale.quantity.toLocaleString("en-CA")}
+                {sale.items ? `${sale.items.length} items` : labels.get(sale.stockItemId) ?? "Stock item"} × {sale.quantity.toLocaleString("en-CA")}
               </span>
               <span className="mt-0.5 block truncate font-mono text-[12px] text-ink-3">
                 {monthDayLabel(sale.soldOn)} · {sellerShort(sale.sellerName)} → {sale.buyerName}
@@ -562,7 +562,7 @@ function PeriodLaptop({
             {recent.map((sale) => (
               <tr key={sale.id}>
                 <td className="py-[11px] font-mono text-[13px] text-ink-2">{monthDayLabel(sale.soldOn)}</td>
-                <td className="truncate py-[11px] font-semibold">{labels.get(sale.stockItemId) ?? "Stock item"}</td>
+                <td className="truncate py-[11px] font-semibold">{sale.items ? `${sale.items.length} items` : labels.get(sale.stockItemId) ?? "Stock item"}</td>
                 <td className="py-[11px] text-right">{sale.quantity.toLocaleString("en-CA")}</td>
                 <td className="truncate py-[11px] pl-2 text-ink-2">
                   {sellerFirst(sale.sellerName)} → {buyerShort(sale.buyerName)}

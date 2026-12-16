@@ -163,6 +163,7 @@ export const mg = (strength: string) => new Decimal(strength).toString();
 export const itemLabel = (peptideName: string, strengthMg: string) => `${peptideName} · ${mg(strengthMg)} mg`;
 
 export type LedgerSale = {
+  items?: LedgerSale[];
   id: string;
   sortKey: string;
   soldOn: string;
@@ -278,6 +279,8 @@ export const dayShort = (day: string) => monthDay(day);
 // ── A14 by month ──────────────────────────────────────────────────────────
 
 export type MonthItem = {
+  /** One per receipt across items. An item filter counts each matching sale. */
+  receiptEntries?: number;
   key: string;
   month: string;
   itemId: string;
@@ -316,7 +319,7 @@ export function byMonth(items: readonly MonthItem[]): MonthGroup[] {
         gp = gp.plus(row.grossProfit);
         total = total.plus(row.total);
         vials += row.vials;
-        entries += row.entries;
+        entries += row.receiptEntries ?? row.entries;
       }
       return {
         month,

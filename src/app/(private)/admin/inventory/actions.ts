@@ -17,7 +17,7 @@ import {
   stockChangedMessage,
   validateLink,
   validatePurchase,
-  validateSale,
+  validateSaleEntry,
   type UsdPurchaseEntry,
   type ValidPurchase,
 } from "@/lib/inventory/rules";
@@ -36,7 +36,7 @@ import {
   getSale,
   purchaseByKey,
   recordPurchase,
-  recordSale,
+  recordSaleEntry,
   replayUsdPurchase,
   type PurchaseResult,
   type RecordedPurchase,
@@ -180,22 +180,25 @@ export async function recordSaleAction(input: unknown): Promise<InventoryActionR
   const admin = await currentAdmin();
   if (!admin) redirect(signInUrl({ next: "/admin/ledger" }));
 
-  const valid = validateSale(input, businessToday());
+  const valid = validateSaleEntry(input, businessToday());
   if (!valid.ok) return { error: valid.error };
 
   const db = await createClient();
-  const result = await recordSale(db, valid.value);
+  const result = await recordSaleEntry(db, valid.lines);
   switch (result.kind) {
     case "recorded": {
-      const stockItemId = valid.value.stockItemId;
+      const { stockItemId, quantity } = valid.lines[0];
       revalidateStock(stockItemId);
+      for (const line of valid.lines.slice(1)) revalidatePath(`/admin/inventory/${line.stockItemId}`);
+      if (valid.lines.length > 1) revalidatePath(OUTSIDE_HREF);
       if (result.replayed) return { stockItemId, toast: SALE_ALREADY_RECORDED, tone: "warn" };
-      return { stockItemId, toast: await recordedSaleToast(db, result.saleId, valid.value.quantity), tone: "info" };
+      const toast = result.totals ? saleRecordedToast(result.totals) : await recordedSaleToast(db, result.saleId, quantity);
+      return { stockItemId, toast, tone: "info" };
     }
     // Nothing recorded; the page data behind the sheet is refreshed too.
     case "insufficient":
       refresh();
-      return { error: stockChangedMessage(result.onHand), stockChanged: { onHand: result.onHand } };
+      return { error: valid.lines.length > 1 ? STOCK_CHANGED : stockChangedMessage(result.onHand), stockChanged: { onHand: result.onHand } };
     case "stock_changed":
       refresh();
       return { error: STOCK_CHANGED, stockChanged: { onHand: result.onHand } };
