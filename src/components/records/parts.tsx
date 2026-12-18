@@ -60,16 +60,9 @@ export function useSettled<T>(value: T, delay = 180): T {
 
 /** The card every entry sits in: surface, 1 px line, radius 16; `strong` is the 2 px ink border of the key entry. */
 export const cardClass = (strong = false, invalid = false) =>
-  cn(
-    "relative rounded-[16px] bg-surface",
-    strong ? "border-2 border-ink" : "border border-line",
-    invalid && "border-2 border-missed",
-  );
+  cn("relative rounded-[16px] bg-surface", strong ? "border-2 border-ink" : "border border-line", invalid && "border-2 border-missed");
 
-/**
- * A4 / A5 "Item" row (64 px): label, the value 17/600, mono meta ("58 on
- * hand") and a chevron, with a native select over it.
- */
+/** Keep the platform picker and its keyboard interaction over the visible item row. */
 export function PickerRow({
   label,
   value,
@@ -92,31 +85,33 @@ export function PickerRow({
   testId?: string;
 }) {
   return (
-    <div className={cn(cardClass(false, invalid), "flex h-16 items-center gap-2.5 pr-3 pl-4 focus-within:border-2 focus-within:border-ink")}>
-      <span className="min-w-0 flex-1">
-        <span className="block text-[12px] text-ink-3">{label}</span>
-        <span className="mt-0.5 block truncate text-[17px] font-semibold">{value}</span>
-      </span>
-      {meta ? <span className="shrink-0 font-mono text-[13px] font-medium text-ink-2">{meta}</span> : null}
-      <ChevronRight className="size-[18px] shrink-0 text-ink-3" aria-hidden />
-      <select
-        aria-label={label}
-        data-testid={testId}
-        value={selected}
-        onChange={(event) => onSelect(event.currentTarget.value)}
-        className="absolute inset-0 size-full cursor-pointer appearance-none rounded-[16px] text-base opacity-0"
-      >
-        {placeholder !== undefined ? (
-          <option value="" disabled>
-            {placeholder}
-          </option>
-        ) : null}
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
+    <div>
+      {label !== "Seller" && <div className="kk zg">{label}</div>}
+      <div className="bpk bx relative focus-within:ring-2 focus-within:ring-signal" aria-invalid={invalid}>
+        <span>
+          <b>{value}</b>
+          {meta && <small>{meta}</small>}
+        </span>
+        <ChevronRight className="ic shrink-0" aria-hidden />
+        <select
+          aria-label={label}
+          data-testid={testId}
+          value={selected}
+          onChange={(event) => onSelect(event.currentTarget.value)}
+          className="absolute inset-0 size-full cursor-pointer appearance-none rounded-[16px] text-base opacity-0"
+        >
+          {placeholder !== undefined ? (
+            <option value="" disabled>
+              {placeholder}
+            </option>
+          ) : null}
+          {options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+      </div>
     </div>
   );
 }
@@ -140,7 +135,7 @@ export function DateButton({
   testId?: string;
 }) {
   return (
-    <span className={cn("relative inline-flex cursor-pointer underline decoration-line decoration-dotted underline-offset-4", className)}>
+    <span className={cn("relative inline-flex cursor-pointer focus-within:ring-2 focus-within:ring-signal", className)}>
       <span aria-hidden>{value ? shortDate(value) : "Choose a date"}</span>
       {/* 16 px although unseen: iOS zooms into any field under 16 px that takes focus. */}
       <input
@@ -220,7 +215,6 @@ export function MoneyCard({
   unit,
   value,
   onChange,
-  strong = true,
   invalid,
   testId,
   placeholder = "0.00",
@@ -230,41 +224,33 @@ export function MoneyCard({
   unit?: string;
   value: string;
   onChange: (value: string) => void;
-  strong?: boolean;
   invalid?: boolean;
   testId?: string;
   placeholder?: string;
 }) {
   return (
-    <div className={cn(cardClass(strong, invalid), "px-3.5 pt-[9px] pb-2")}>
-      <label htmlFor={`${testId}-input`} className="text-[12px] text-ink-3">
-        {label}
-      </label>
-      <div className="mt-1 flex h-11 items-center gap-1">
-        <span className="text-[26px] font-semibold tracking-[-0.02em]" aria-hidden>
-          {prefix}
-        </span>
-        <input
-          id={`${testId}-input`}
-          data-testid={testId}
-          inputMode="decimal"
-          autoComplete="off"
-          placeholder={placeholder}
-          value={value}
-          aria-invalid={invalid || undefined}
-          onChange={(event) => onChange(event.currentTarget.value)}
-          className="w-0 min-w-0 flex-1 bg-transparent text-[26px] font-semibold tracking-[-0.02em] text-ink outline-none placeholder:text-ink-3"
-        />
-        {unit ? <span className="shrink-0 font-mono text-[13px] font-medium text-ink-2">{unit}</span> : null}
-      </div>
-    </div>
+    <label className="bpr" aria-invalid={invalid}>
+      <span aria-hidden>{prefix}</span>
+      <input
+        aria-label={label}
+        id={`${testId}-input`}
+        data-testid={testId}
+        inputMode="decimal"
+        autoComplete="off"
+        placeholder={placeholder}
+        value={value}
+        aria-invalid={invalid || undefined}
+        onChange={(event) => onChange(event.currentTarget.value)}
+      />
+      {unit && <small>{unit}</small>}
+    </label>
   );
 }
 
 /** A section label (13/600 ink-2) above a control. */
 export function PartLabel({ id, children }: { id?: string; children: React.ReactNode }) {
   return (
-    <div id={id} className="px-1 text-[13px] font-semibold text-ink-2">
+    <div id={id} className="kk zg">
       {children}
     </div>
   );
@@ -284,17 +270,17 @@ export function PartNote({ error, children, testId }: { error?: boolean; childre
 }
 
 /** The Now block's lines: label (on-ink-2) and amount (600), each above a 12 % rule. */
-export function NowLines({ lines }: { lines: readonly { key: string; label: React.ReactNode; amount: React.ReactNode; testId?: string }[] }) {
+export function NowLines({
+  lines,
+}: {
+  lines: readonly { key: string; label: React.ReactNode; amount: React.ReactNode; testId?: string }[];
+}) {
   return (
-    <div className="mt-2.5 flex flex-col text-[14px]">
+    <div className="bl3">
       {lines.map((line) => (
-        <div
-          key={line.key}
-          data-testid={line.testId}
-          className="flex justify-between gap-3 border-t border-[color-mix(in_oklab,currentColor_12%,transparent)] py-[7px]"
-        >
-          <span className="min-w-0 text-on-ink-2">{line.label}</span>
-          <span className="shrink-0 font-semibold">{line.amount}</span>
+        <div key={line.key} data-testid={line.testId} className="bro">
+          <span>{line.label}</span>
+          <b>{line.amount}</b>
         </div>
       ))}
     </div>

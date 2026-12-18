@@ -36,7 +36,13 @@ const firstIssue = (page: Page) => page.getByTestId("builder-issue");
 const allIssues = (page: Page) => page.getByRole("list", { name: "Everything to fix" }).getByRole("listitem");
 
 async function seedPeptide(name: string) {
-  const [row] = await ok(serviceClient().from("peptides").insert({ name, information: `[Supplied information for ${name}]`, available: true }).select("id"), name);
+  const [row] = await ok(
+    serviceClient()
+      .from("peptides")
+      .insert({ name, information: `[Supplied information for ${name}]`, available: true })
+      .select("id"),
+    name,
+  );
   return row.id as string;
 }
 
@@ -44,7 +50,9 @@ async function storedTemplate(name: string) {
   const [row] = await ok(
     serviceClient()
       .from("cycle_templates")
-      .select("id, version, guidance, updated_at, cycle_template_plans(position, peptide_id, cycle_template_phases(kind, offset_days, length_days, dose_mg::text, schedule_type, every_days, weekdays))")
+      .select(
+        "id, version, guidance, updated_at, cycle_template_plans(position, peptide_id, cycle_template_phases(kind, offset_days, length_days, dose_mg::text, schedule_type, every_days, weekdays))",
+      )
       .eq("name", name),
     name,
   );
@@ -60,7 +68,7 @@ async function openTemplates(page: Page) {
 }
 
 async function addPeptide(page: Page, name: string) {
-  await page.getByTestId("add-peptide").click();
+  await page.getByTestId("add-peptide-phone").click();
   await page.getByTestId("peptide-picker").getByRole("button", { name, exact: true }).click();
   await expect(page.getByTestId("peptide-picker")).toHaveCount(0);
 }
@@ -70,7 +78,9 @@ test("laptop: a save whose refreshed page never arrives frees the editor after t
   await page.setViewportSize(LAPTOP);
   const name = unique("V7 Stalled template");
   const peptideId = await seedPeptide(unique("V7 Stall peptide"));
-  const phases = [{ kind: "active", offset_days: 0, length_days: 7, dose_mg: "0.4", local_time: "08:00", schedule_type: "interval", every_days: 1 }];
+  const phases = [
+    { kind: "active", offset_days: 0, length_days: 7, dose_mg: "0.4", local_time: "08:00", schedule_type: "interval", every_days: 1 },
+  ];
   const saved = await saveTemplateAs(await signedInClient(ADMIN.email), { p_name: name, p_plans: [{ peptide_id: peptideId, phases }] });
   expect(saved.error).toBeNull();
   await openTemplates(page);
@@ -102,7 +112,7 @@ test("laptop: a new template whose page never arrives stays locked until reloade
   await seedPeptide(A);
   const name = unique("V7 New stalled template");
   await openTemplates(page);
-  await page.getByTestId("library-add-laptop").click();
+  await page.getByTestId("library-add").click();
   await expect(page).toHaveURL(`${APP_ORIGIN}/admin/library/templates/new`);
   await (await hydrated(page.getByTestId("template-name"))).fill(name);
   await addPeptide(page, A);
@@ -118,7 +128,7 @@ test("laptop: a new template whose page never arrives stays locked until reloade
   // The template exists but this page doesn't know it: the form stays locked, and says Reload opens it.
   await expect(page.getByTestId("template-reload-note")).toHaveText("Saved. Reload to open it and keep editing.");
   await expect(page.getByTestId("save-draft")).toBeDisabled();
-  await expect(page.getByTestId("add-peptide")).toBeDisabled();
+  await expect(page.getByTestId("add-peptide-phone")).toBeDisabled();
   // Inert: nothing in the form takes focus, so nothing can be typed.
   await expect(page.locator('[inert] [data-testid="template-name"]')).toHaveCount(1);
   await page.getByTestId("template-name").focus();
@@ -146,14 +156,14 @@ test("laptop: create and edit a template, then keep saving it with a peptide no 
   const name = unique("V7 Recovery template");
   await openTemplates(page);
 
-  await page.getByTestId("library-add-laptop").click();
+  await page.getByTestId("library-add").click();
   await expect(page).toHaveURL(`${APP_ORIGIN}/admin/library/templates/new`);
   // A new template is a draft until published (the peptide editor's state line); no footer note yet.
   await expect(page.getByTestId("template-state-line")).toHaveText("New · not visible to researchers until published");
   await expect(page.getByTestId("template-meta")).toHaveCount(0);
   await expect(page.getByTestId("template-footer-note")).toHaveText("");
   await expect(page.getByTestId("save-draft")).toHaveText("Save draft");
-  await expect(page.getByTestId("save-publish")).toHaveText("Publish");
+  await expect(page.getByTestId("save-publish")).toHaveText("Save and publish");
 
   // The designed messages, first failure first: Save template says why, then waits while it is invalid.
   await (await hydrated(page.getByTestId("save-publish"))).click();
@@ -166,7 +176,7 @@ test("laptop: create and edit a template, then keep saving it with a peptide no 
   await addPeptide(page, W);
   await expect(page.getByTestId("template-timeline")).toBeVisible();
   // Only offered peptides not in the template are offered.
-  await page.getByTestId("add-peptide").click();
+  await page.getByTestId("add-peptide-phone").click();
   await expect(page.getByTestId("peptide-picker").getByRole("button", { name: A, exact: true })).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("peptide-picker")).toHaveCount(0);
@@ -180,21 +190,25 @@ test("laptop: create and edit a template, then keep saving it with a peptide no 
   await expect(a.getByTestId("phase-from").nth(1)).toHaveValue("29");
   await a.getByTestId("phase-from").nth(1).fill("20");
   await expect(firstIssue(page)).toHaveText(`${A}, phase 1: enter a dose above 0 mg.`);
-  await expect(allIssues(page)).toHaveText([`${A}, phase 1: enter a dose above 0 mg.`, `${A}: phases overlap at day 20.`, `${W}, phase 1: enter a dose above 0 mg.`]);
+  await expect(allIssues(page)).toHaveText([
+    `${A}, phase 1: enter a dose above 0 mg.`,
+    `${A}: phases overlap at day 20.`,
+    `${W}, phase 1: enter a dose above 0 mg.`,
+  ]);
   await page.getByRole("button", { name: "(show less)" }).click();
   await expect(page.getByRole("button", { name: "(+2 more)" })).toBeVisible();
   await expect(allIssues(page)).toHaveCount(0);
   await expect(page.getByTestId("save-publish")).toBeDisabled();
   await a.getByTestId("phase-dose").first().fill("250");
-  await a.getByTestId("phase-unit").first().selectOption("mcg");
+  await a.getByTestId("phase-unit").first().getByRole("button", { name: "mcg", exact: true }).click();
   await expect(firstIssue(page)).toHaveText(`${A}: phases overlap at day 20.`);
   await expect(page.getByRole("button", { name: "(+1 more)" })).toBeVisible();
   await a.getByTestId("phase-from").nth(1).fill("29");
   await expect(firstIssue(page)).toHaveText(`${W}, phase 1: enter a dose above 0 mg.`);
   await expect(page.getByRole("button", { name: /more\)$/ })).toHaveCount(0);
   await wCard.getByTestId("phase-dose").fill("1");
-  await wCard.getByTestId("phase-unit").selectOption("mg");
-  await wCard.getByTestId("phase-schedule").selectOption("weekdays");
+  await wCard.getByTestId("phase-unit").getByRole("button", { name: "mg", exact: true }).click();
+  await wCard.getByTestId("phase-schedule").getByRole("button", { name: "Weekdays", exact: true }).click();
   // Mon, Wed and Fri are on by default.
   await expect(wCard.getByRole("button", { name: "Mon" })).toHaveAttribute("aria-pressed", "true");
   await wCard.getByRole("button", { name: "Tue" }).click();
@@ -214,7 +228,16 @@ test("laptop: create and edit a template, then keep saving it with a peptide no 
   await expect(page.getByTestId("save-publish")).toHaveText("Save and publish");
   await expect(page.getByTestId("template-meta")).toHaveText(/^42 days · not used yet · updated \w{3} \d+$/);
   const plans = [...created.cycle_template_plans].sort((x, y) => x.position - y.position);
-  expect(plans.map((plan) => plan.cycle_template_phases.map((phase) => [phase.kind, phase.offset_days, phase.length_days, phase.dose_mg === null ? null : Number(phase.dose_mg)]))).toEqual([
+  expect(
+    plans.map((plan) =>
+      plan.cycle_template_phases.map((phase) => [
+        phase.kind,
+        phase.offset_days,
+        phase.length_days,
+        phase.dose_mg === null ? null : Number(phase.dose_mg),
+      ]),
+    ),
+  ).toEqual([
     [
       ["active", 0, 28, 0.25],
       ["break", 28, 14, null],
@@ -228,7 +251,9 @@ test("laptop: create and edit a template, then keep saving it with a peptide no 
   // Saving unchanged content keeps "updated" and the version; a real change moves both, one version per save.
   await (await hydrated(page.getByTestId("save-publish"))).click();
   await expect(toast(page)).toContainText("Template updated for future copies. Existing cycles unchanged.");
-  await expect.poll(async () => (await ok(serviceClient().from("admin_content_changes").select("changed").eq("target_id", created.id), "log")).length).toBe(2);
+  await expect
+    .poll(async () => (await ok(serviceClient().from("admin_content_changes").select("changed").eq("target_id", created.id), "log")).length)
+    .toBe(2);
   expect(await storedTemplate(name)).toMatchObject({ version: 1, updated_at: created.updated_at });
   await (await hydrated(page.getByTestId("template-guidance"))).fill("Take in the morning.");
   await page.getByTestId("save-publish").click();
@@ -258,7 +283,7 @@ test("laptop: create and edit a template, then keep saving it with a peptide no 
   // Removed, W can't be added back: the picker offers only peptides still offered.
   await peptideCard(page, W).getByTestId("remove-peptide").click();
   await expect(page.getByTestId("template-withdrawn-notice")).toHaveCount(0);
-  await page.getByTestId("add-peptide").click();
+  await page.getByTestId("add-peptide-phone").click();
   const picker = page.getByTestId("peptide-picker");
   await expect(picker.getByRole("button", { name: A, exact: true })).toHaveCount(0);
   await expect(picker.getByRole("button", { name: W, exact: true })).toHaveCount(0);
@@ -291,7 +316,7 @@ for (const scheme of ["light", "dark"] as const) {
     await page.getByTestId("peptide-picker").getByRole("button", { name: A, exact: true }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await peptideCard(page, A).getByTestId("phase-dose").fill("500");
-    await peptideCard(page, A).getByTestId("phase-unit").selectOption("mcg");
+    await peptideCard(page, A).getByTestId("phase-unit").getByRole("button", { name: "mcg", exact: true }).click();
     await shot(page, `templates-editor-phone-${scheme}`);
     await expect(page.getByTestId("save-draft")).toHaveText("Save draft");
     await expect(page.getByTestId("save-publish")).toHaveText("Save and publish");
@@ -306,7 +331,9 @@ for (const scheme of ["light", "dark"] as const) {
     await shot(page, `templates-list-laptop-${scheme}`);
     await card(page, name).click();
     await expect(page.getByTestId("template-editor")).toBeVisible();
-    await expect(page.getByTestId("template-footer-note")).toHaveText("Saving changes future copies only. No cycle has been started from this template yet.");
+    await expect(page.getByTestId("template-footer-note")).toHaveText(
+      "Saving changes future copies only. No cycle has been started from this template yet.",
+    );
     await shot(page, `templates-editor-laptop-${scheme}`);
   });
 }
@@ -316,7 +343,12 @@ test("a researcher reaches none of the templates admin", async ({ page }) => {
   await signInAs(page, APP_ORIGIN, RESEARCHER.email);
   await expect(page).toHaveURL(`${APP_ORIGIN}/app/today`);
   const [any] = await ok(serviceClient().from("cycle_templates").select("id").limit(1), "a template");
-  for (const path of ["/admin/templates", "/admin/library/templates", "/admin/library/templates/new", ...(any ? [`/admin/library/templates/${any.id}`] : [])]) {
+  for (const path of [
+    "/admin/templates",
+    "/admin/library/templates",
+    "/admin/library/templates/new",
+    ...(any ? [`/admin/library/templates/${any.id}`] : []),
+  ]) {
     await page.goto(`${APP_ORIGIN}${path}`);
     await expect(page).toHaveURL(`${APP_ORIGIN}/app/today`);
   }

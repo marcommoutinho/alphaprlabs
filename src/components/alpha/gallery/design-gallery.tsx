@@ -2,9 +2,7 @@
 
 import { useState } from "react";
 import { Check } from "lucide-react";
-import type { Appearance } from "@/lib/alpha/appearance";
 import type { SyringeCapacity } from "@/lib/calculator/calculator";
-import { applyAppearance } from "../appearance";
 import { Button } from "../button";
 import { AddChip, ChipGroup } from "../chip";
 import { Checkbox, Field, NumberInput, Switch, TextArea, TextInput } from "../field";
@@ -31,67 +29,13 @@ const SYRINGES = [
 const SITES = ["Abdomen L", "Abdomen R", "Thigh L", "Thigh R", "Delt L", "Delt R", "Glute L", "Glute R"];
 const EFFECTS = ["None", "Site redness", "Nausea", "Headache", "Fatigue"];
 
-/**
- * Every V0 component, drawn in light and dark side by side (each pane pins
- * its mode with data-alpha-theme). Sheets, drawers and toasts open over the
- * page, so they follow the page's appearance: switch it at the top.
- */
-export function DesignGallery({ appearance }: { appearance: Appearance }) {
-  const [pageAppearance, setPageAppearance] = useState<Appearance>(appearance);
+export function DesignGallery() {
   return (
-    <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-6 px-3 pt-4 pb-[calc(96px+env(safe-area-inset-bottom))] laptop:px-9 laptop:pt-7 laptop:pb-16">
-      <header className="flex flex-wrap items-end gap-4 px-2 laptop:px-0">
-        <div className="min-w-0 flex-1">
-          <div className="font-mono text-[13px] font-medium text-ink-3">Design v3 · V0 foundation</div>
-          <h1 className="mt-0.5 text-[34px] leading-[1.1] font-semibold tracking-[-0.03em]">Components</h1>
-          <p className="mt-2 max-w-[640px] text-[15px] text-ink-2">
-            Each component in light and dark. Sheets, drawers and toasts open over the page and follow its appearance.
-          </p>
-        </div>
-        <div className="flex w-full flex-col gap-1.5 laptop:w-[320px]">
-          <span id="page-appearance" className="text-[13px] font-semibold text-ink-2">
-            Page appearance
-          </span>
-          <Segmented<Appearance>
-            aria-labelledby="page-appearance"
-            value={pageAppearance}
-            onValueChange={(next) => {
-              setPageAppearance(next);
-              applyAppearance(next);
-            }}
-            options={[
-              { value: "system", label: "System" },
-              { value: "light", label: "Light" },
-              { value: "dark", label: "Dark" },
-            ]}
-          />
-          {/* The Tailwind `dark:` variant's own reading of the page mode: it
-              must always agree with the tokens (html class, or the OS). */}
-          <span className="text-[13px] text-ink-3" data-testid="dark-variant">
-            Showing <span className="font-semibold text-ink dark:hidden">light</span>
-            <span className="hidden font-semibold text-ink dark:inline">dark</span>
-          </span>
-        </div>
-      </header>
+    <div className="mx-auto flex w-full flex-col gap-6 px-3 pt-4 pb-[calc(96px+env(safe-area-inset-bottom))]">
+      <h1 className="text-[34px] leading-[1.1] font-semibold tracking-[-0.03em]">Components</h1>
       <OverlayDemos />
-      <div className="grid gap-4 laptop:grid-cols-2">
-        <Pane theme="light" />
-        <Pane theme="dark" />
-      </div>
-    </div>
-  );
-}
-
-function Pane({ theme }: { theme: "light" | "dark" }) {
-  return (
-    <section
-      data-alpha-theme={theme}
-      aria-label={theme === "light" ? "Light" : "Dark"}
-      className="flex min-w-0 flex-col gap-7 rounded-[28px] border border-line p-3 pb-6 laptop:p-5"
-    >
-      <div className="px-2 font-mono text-[13px] font-medium text-ink-3">{theme === "light" ? "Light · default" : "Dark"}</div>
       <Showcase />
-    </section>
+    </div>
   );
 }
 

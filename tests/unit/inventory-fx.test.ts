@@ -122,7 +122,10 @@ describe("choosing the rate for a date received", () => {
 
 describe("the rate lookup: our stored rates first, the Valet API only for a missing window", () => {
   const answer = (rates: Record<string, string>) => vi.fn(async () => Response.json({ observations: observations(rates) }));
-  const quiet = () => [vi.spyOn(console, "warn").mockImplementation(() => undefined), vi.spyOn(console, "error").mockImplementation(() => undefined)];
+  const quiet = () => [
+    vi.spyOn(console, "warn").mockImplementation(() => undefined),
+    vi.spyOn(console, "error").mockImplementation(() => undefined),
+  ];
 
   it("selects from the table: the date's own rate, else the latest stored within 10 days; Valet isn't asked", async () => {
     const { store } = memoryStore(RATES);
@@ -189,7 +192,10 @@ describe("the rate lookup: our stored rates first, the Valet API only for a miss
     expect(rows.size).toBe(0);
     expect(store.save).not.toHaveBeenCalled();
     // After an invalid 200, a later valid answer is stored and used.
-    expect(await usdCadRate("2026-08-26", { store, fetch: answer({ "2026-08-26": "1.3876" }) })).toMatchObject({ ok: true, rate: "1.3876" });
+    expect(await usdCadRate("2026-08-26", { store, fetch: answer({ "2026-08-26": "1.3876" }) })).toMatchObject({
+      ok: true,
+      rate: "1.3876",
+    });
     warn.mockRestore();
     error.mockRestore();
   });
@@ -265,7 +271,10 @@ describe("the sync (daily cron and the route's ?from=)", () => {
     for (const answer of answers) {
       const { store } = memoryStore();
       // The first range is fine; the second answers badly.
-      const fetch = vi.fn<typeof globalThis.fetch>().mockImplementationOnce(valet({ "2025-01-02": "1.4400" })).mockResolvedValueOnce(answer);
+      const fetch = vi
+        .fn<typeof globalThis.fetch>()
+        .mockImplementationOnce(valet({ "2025-01-02": "1.4400" }))
+        .mockResolvedValueOnce(answer);
       expect(await syncFxRates({ from: "2025-01-01", today: "2026-09-27", store, fetch })).toMatchObject({
         ok: false,
         error: expect.stringContaining("Bank of Canada 2026-01-02..2026-09-27"),
@@ -277,11 +286,23 @@ describe("the sync (daily cron and the route's ?from=)", () => {
   it("?from= goes back to 2025-01-01 at the earliest, and at most about two years", async () => {
     const { store } = memoryStore();
     const fetch = valet({ "2025-06-02": "1.3700", "2026-06-01": "1.3650", "2027-01-04": "1.3500" });
-    expect(await syncFxRates({ from: "2024-12-31", today: "2026-09-27", store, fetch })).toMatchObject({ ok: false, error: "invalid from date" });
-    expect(await syncFxRates({ from: "1999-12-31", today: "2026-09-27", store, fetch })).toMatchObject({ ok: false, error: "invalid from date" });
-    expect(await syncFxRates({ from: "2026-09-28", today: "2026-09-27", store, fetch })).toMatchObject({ ok: false, error: "invalid from date" });
+    expect(await syncFxRates({ from: "2024-12-31", today: "2026-09-27", store, fetch })).toMatchObject({
+      ok: false,
+      error: "invalid from date",
+    });
+    expect(await syncFxRates({ from: "1999-12-31", today: "2026-09-27", store, fetch })).toMatchObject({
+      ok: false,
+      error: "invalid from date",
+    });
+    expect(await syncFxRates({ from: "2026-09-28", today: "2026-09-27", store, fetch })).toMatchObject({
+      ok: false,
+      error: "invalid from date",
+    });
     expect(await syncFxRates({ from: "soon", today: "2026-09-27", store, fetch })).toMatchObject({ ok: false, error: "invalid from date" });
-    expect(await syncFxRates({ from: "2025-05-31", today: "2027-06-01", store, fetch })).toMatchObject({ ok: false, error: "invalid from date" });
+    expect(await syncFxRates({ from: "2025-05-31", today: "2027-06-01", store, fetch })).toMatchObject({
+      ok: false,
+      error: "invalid from date",
+    });
     expect(await syncFxRates({ from: "2025-06-01", today: "2027-06-01", store, fetch })).toMatchObject({ ok: true, fetched: 3 });
     expect(fetch).toHaveBeenCalledTimes(2); // two years: two requests at most
   });
@@ -345,13 +366,26 @@ describe("USD amounts and conversion (exact decimals)", () => {
     const valid = { idempotencyKey: KEY, stockItemId: ITEM, receivedOn: "2026-08-26", quantity: "10", unitCost: "11,5" };
     expect(validatePurchase({ ...valid, currency: "USD" }, "2026-09-27")).toEqual({
       ok: true,
-      value: { idempotencyKey: KEY, stockItemId: ITEM, peptideId: null, strengthMg: null, receivedOn: "2026-08-26", quantity: 10, supplier: null, currency: "USD", usdUnitCost: "11.50" },
+      value: {
+        idempotencyKey: KEY,
+        stockItemId: ITEM,
+        peptideId: null,
+        strengthMg: null,
+        receivedOn: "2026-08-26",
+        quantity: 10,
+        supplier: null,
+        currency: "USD",
+        usdUnitCost: "11.50",
+      },
     });
     // The CAD cost keeps its rules (a comma is not a decimal point there).
     expect(validatePurchase({ ...valid, currency: "CAD" }, "2026-09-27")).toEqual({ ok: false, error: COST_INVALID });
     expect(validatePurchase({ ...valid, unitCost: "20" }, "2026-09-27")).toMatchObject({ ok: true, value: { unitCost: "20.00" } });
     expect(validatePurchase({ ...valid, currency: "EUR" }, "2026-09-27")).toEqual({ ok: false, error: CURRENCY_REQUIRED });
-    expect(validatePurchase({ ...valid, currency: "USD", unitCost: "1,000" }, "2026-09-27")).toEqual({ ok: false, error: USD_COST_INVALID });
+    expect(validatePurchase({ ...valid, currency: "USD", unitCost: "1,000" }, "2026-09-27")).toEqual({
+      ok: false,
+      error: USD_COST_INVALID,
+    });
   });
 
   it("converts with the server's rate and refuses a CAD cost above the limit", () => {
@@ -408,9 +442,27 @@ describe("USD copy", () => {
   });
 
   it("A4 Stock item shows the conversion for a USD lot only", () => {
-    const lot = { receivedOn: "2026-08-26", quantity: 10, totalCost: "152.60", allocated: 0, remaining: 10, recordedAt: "", recordedOrder: 1 };
+    const lot = {
+      receivedOn: "2026-08-26",
+      quantity: 10,
+      totalCost: "152.60",
+      allocated: 0,
+      remaining: 10,
+      recordedAt: "",
+      recordedOrder: 1,
+    };
     const detail: StockItemDetail = {
-      item: { id: ITEM, peptideId: ITEM, peptideName: "Compound A", peptideAvailable: true, strengthMg: "8", label: "Compound A · 8 mg", purchased: 20, sold: 0, onHand: 20 },
+      item: {
+        id: ITEM,
+        peptideId: ITEM,
+        peptideName: "Compound A",
+        peptideAvailable: true,
+        strengthMg: "8",
+        label: "Compound A · 8 mg",
+        purchased: 20,
+        sold: 0,
+        onHand: 20,
+      },
       lots: [
         { ...lot, id: "a", unitCost: "15.26", usd: { usdUnitCost: "11.00", rate: "1.3876", rateDate: "2026-08-26" } },
         { ...lot, id: "b", unitCost: "20.00", totalCost: "200.00", recordedOrder: 2, usd: null },
@@ -418,7 +470,12 @@ describe("USD copy", () => {
       sales: [],
       salesTruncated: false,
     };
-    const text = renderToStaticMarkup(createElement(StockItemView, { detail })).replace(/<[^>]+>/g, " ");
+    const text = renderToStaticMarkup(
+      createElement(StockItemView, {
+        detail,
+        level: { ...detail.item, threshold: 10, thresholdChangedAt: null, thresholdChangedBy: null, valueAtCost: "352.60", sold30d: 0 },
+      }),
+    ).replace(/<[^>]+>/g, " ");
     expect(text).toContain("USD 11.00 × 1.3876 (BoC Aug 26) = CAD 15.26");
     expect(text.match(/USD/g)).toHaveLength(1);
     expect(text).toContain("CAD 152.60");

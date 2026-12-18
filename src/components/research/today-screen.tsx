@@ -3,7 +3,7 @@
 import { isOnline } from "@/components/alpha/online";
 import Link from "@/components/alpha/link";
 import { unstable_rethrow, usePathname, useRouter } from "next/navigation";
-import { Check, Pill } from "lucide-react";
+import { Pill } from "lucide-react";
 import { useEffect, useRef, useState, useTransition } from "react";
 import {
   confirmDoseAction,
@@ -12,10 +12,10 @@ import {
   type SkipActionResult,
   undoDoseAction,
 } from "@/app/(private)/app/today/actions";
-import { Button, buttonVariants } from "@/components/alpha/button";
-import { SyringeRuler } from "@/components/alpha/gauges";
+import { Button } from "@/components/alpha/button";
+import { TodayDial } from "./today-dial";
+import { MissedDays, type DayReview } from "./missed-days";
 import { StatusRow } from "@/components/alpha/list";
-import { NowActions, NowBlock, NowHeader, NowReading } from "@/components/alpha/now-block";
 import { StateGlyph, type GlyphState } from "@/components/alpha/state-glyph";
 import { lowCounter, useNavCount } from "@/components/alpha/shell/nav-counts";
 import { useAlphaToast } from "@/components/alpha/toast";
@@ -23,14 +23,13 @@ import { useRefreshWait } from "@/components/alpha/use-refresh-wait";
 import { SAVE_FAILED_MESSAGE } from "@/lib/app/save";
 import { AppBadge } from "@/components/push/app-badge";
 import { clock12, massLabel, untilLabel, wallWhen } from "@/lib/alpha/format";
-import { dayProgress, dayRail, type RailEntry } from "@/lib/doses/board";
+import { dayRail, type RailEntry } from "@/lib/doses/board";
 import {
   ALREADY_SKIPPED,
   DOSE_ALREADY_TAKEN,
   DOSE_CHANGED_LEAD,
   ENDED_NOTE,
   loggedToast,
-  NO_MIXTURE_NOTE,
   skippedToast,
   UNDO_FAILED,
   undoneToast,
@@ -56,8 +55,6 @@ type Props = {
   supplements: SupplementToday;
   lowVials: readonly LowVialRow[];
   checkIn: TodayCheckIn;
-  /** The avatar's initials (it opens Me). */
-  initials: string;
   /** R8's default syringe: the log sheet's syringe when no saved mixture says otherwise. */
   defaultSyringe?: SyringeCapacity;
 };
@@ -159,14 +156,11 @@ function useRequestKeys() {
 }
 
 /**
- * R1 Today (design v3; D1 on a laptop): the header with the day's progress,
- * the Now block (the next dose due, with its syringe reading and a one-tap
- * Taken, then an Undo toast), overdue doses (Log opens R2b), the check-in
- * card (R6), the day rail of doses and supplements, each plan's next dose,
- * and low vials. `?dose=<key>` (a reminder tap) opens that dose's sheet with
- * its current details.
+ * Signal Today. The dial and schedule use the same dose queue. A reminder
+ * tap opens the live details, and day reviews preserve the keys and amounts
+ * visible when the review opened.
  */
-export function TodayScreen({ view, supplements, lowVials, checkIn, initials, defaultSyringe = 100 }: Props) {
+export function TodayScreen({ view, supplements, lowVials, checkIn, defaultSyringe = 100 }: Props) {
   const router = useRouter();
   const pathname = usePathname();
   const toast = useAlphaToast();
@@ -497,17 +491,18 @@ export function TodayScreen({ view, supplements, lowVials, checkIn, initials, de
 
   // The doses as shown: the page's, with one-tap entries it doesn't show yet (Shown).
   const items = withShown(view.items, shown);
-  const nowItem = view.now ? (view.items.find((item) => item.key === view.now!.key) ?? null) : null;
-  // The Now block keeps its dose until the refreshed page moves on: taken at once after a one-tap Taken.
-  const nowTaken = nowItem !== null && shown.some((entry) => entry.key === nowItem.key && entry.kind === "taken");
-  const canTakeNow = nowItem !== null && view.now!.mode !== "next" && !nowTaken;
-  const sheetOpen = sheetKey !== null || checkInOpen || supplementSheet !== null;
+  const [selection, select] = useState<string | null>(null);
+  const [review, setReview] = useState<DayReview | null>(null);
+  const nowItem = items.find((item) => item.key === selection && (item.kind === "open" || item.state === "due"))
+    ?? items.find((item) => item.state === "due" && item.kind === "today");
+  const canTakeNow = nowItem?.kind === "today";
+  const sheetOpen = sheetKey !== null || checkInOpen || supplementSheet !== null || review !== null;
 
-  // D1: "Press T to log" (the Now block's Taken) on a laptop keyboard.
+  // T logs the currently selected dose on a keyboard.
   const quickRef = useRef<() => void>(() => {});
   useEffect(() => {
     quickRef.current = () => {
-      if (canTakeNow && !sheetOpen && !pendingOf(nowItem!.key) && isOnline()) quick(nowItem!.key);
+      if (nowItem && canTakeNow && !sheetOpen && !pendingOf(nowItem.key) && isOnline() && !document.querySelector(".signal-more[aria-expanded=true]")) quick(nowItem.key);
     };
   });
   useEffect(() => {
@@ -524,10 +519,8 @@ export function TodayScreen({ view, supplements, lowVials, checkIn, initials, de
   }, []);
 
   const notes = todayNotes(view, supplements);
-  const progress = dayProgress({ doses: items, supplements: supplements.rows, checkedIn: checkIn.done, today: view.today, now: new Date(nowMs) });
   const overdue = items.filter((item) => item.kind === "open");
   const rail = dayRail(items, supplements.rows);
-  // D1: the sidebar's Today counter shows the overdue doses.
   useNavCount("today", overdue.length ? { text: String(overdue.length), tone: "missed" } : null);
   useNavCount("supplies", lowCounter(lowVials.length));
   const next = items.filter((item) => item.kind === "next");
@@ -536,105 +529,34 @@ export function TodayScreen({ view, supplements, lowVials, checkIn, initials, de
   const doseDisabled = (key: string) => pendingOf(key) !== null || supplement.pending;
   const anySaving = busy !== null || queued.length > 0 || reopens.length > 0;
 
+  const reviewDay = (date: string | null) => {
+    setReview(date ? { date, open: overdue.filter((item) => item.localDate === date), kept: view.keptByDay[date] ?? [] } : null);
+  };
+
   return (
-    <main className="mx-auto flex w-full max-w-[1200px] flex-col pb-[calc(96px+env(safe-area-inset-bottom))] laptop:px-8 laptop:pt-6 laptop:pb-16">
+    <main className="signal-today">
       <AppBadge count={view.badge} />
-      {/* Header */}
-      <header className="px-5 pt-2 laptop:px-0">
-        <div className="flex items-center justify-between gap-3">
-          <span className="font-mono text-[13px] font-medium text-ink-3" data-testid="today-date" title={view.timeZone}>
-            {view.shortDate}
-            {view.cycleDay ? ` · ${view.cycleDay}` : ""}
-          </span>
-          <Link
-            href="/app/me"
-            aria-label="Me"
-            className="flex size-9 shrink-0 items-center justify-center rounded-full bg-sunken text-[13px] font-semibold text-ink laptop:hidden"
-          >
-            {initials}
-          </Link>
-        </div>
-        <h1 className="mt-0.5 text-[34px] leading-[1.15] font-semibold tracking-[-0.03em]">Today</h1>
-        <div className="mt-3.5 grid gap-1" style={{ gridTemplateColumns: `repeat(${progress.total}, minmax(0, 1fr))` }} aria-hidden data-testid="today-progress">
-          {progress.segments.map((segment, index) => (
-            <i key={index} data-segment={segment} className={cn("block h-1.5 rounded-[3px]", segment === "done" ? "bg-ink" : segment === "due" ? "bg-signal" : "bg-line")} />
-          ))}
-        </div>
-        <div className="mt-2 flex justify-between gap-3 text-[13px] font-semibold">
-          <span data-testid="today-done">{progress.label}</span>
-          {progress.overdueLabel ? (
-            <span className="text-missed" data-testid="today-overdue-count">
-              {progress.overdueLabel}
-            </span>
-          ) : null}
-        </div>
-      </header>
+      <h1 className="sr-only">Today</h1>
+      <TodayDial view={view} items={items} nowMs={nowMs} disabled={doseDisabled}
+        selected={selection} onSelect={select} onOpen={openSheet} onReview={reviewDay}
+        onLog={(item) => item.kind === "open" ? openSheet(item.key) : quick(item.key)}
+        onSkip={(item) => skip(view.doses[item.key], false)}
+      />
+      <MissedDays open={overdue} kept={view.keptByDay} review={review} onReview={reviewDay}
+        busy={anySaving || supplement.pending} doseDisabled={doseDisabled}
+        requestKey={skipKeys.get} dropKey={skipKeys.drop}
+        onLog={(item) => openSheet(item.key)} onSkip={(item) => skip(view.doses[item.key], false)}
+      />
 
       {view.requested?.notice ? (
-        <p role="status" className="mx-3 mt-4 rounded-[14px] bg-low-tint px-4 py-3 text-[14px] font-medium laptop:mx-0">
+        <p role="status" className="mx-3 mt-4 rounded-[14px] bg-low-tint px-4 py-3 text-[14px] font-medium">
           {view.requested.notice}
         </p>
       ) : null}
 
-      <div className="mt-4 flex flex-col gap-3 px-3 laptop:grid laptop:grid-cols-12 laptop:items-start laptop:gap-6 laptop:px-0">
-        {/* Left: Now, overdue, check-in */}
-        <div className="flex flex-col gap-3 laptop:col-span-7">
+      <div className="mt-4 flex flex-col gap-3 px-3">
+        <div className="flex flex-col gap-3">
           {!view.hasCycles ? <EmptyToday body={notes.noCyclesBody} /> : null}
-          {view.hasCycles && notes.nothingDue && view.now?.mode !== "due" && view.now?.mode !== "later" ? (
-            <section className="rounded-[20px] border border-line bg-surface px-4 py-3.5" data-testid="today-quiet">
-              <div className="text-[17px] font-semibold">{notes.nothingDue.title}</div>
-              <div className="mt-0.5 text-[14px] text-ink-2">{notes.nothingDue.body}</div>
-            </section>
-          ) : null}
-          {nowItem ? (
-            <NowCard
-              item={nowItem}
-              detail={view.doses[nowItem.key]}
-              mode={view.now!.mode}
-              today={view.today}
-              saving={!nowTaken && pendingOf(nowItem.key) === "confirm"}
-              taken={nowTaken}
-              disabled={doseDisabled(nowItem.key)}
-              onTaken={() => quick(nowItem.key)}
-              onDetails={() => openSheet(nowItem.key)}
-            />
-          ) : null}
-
-          {overdue.length ? (
-            <div className="flex flex-col gap-2" aria-label="Overdue" role="group">
-              {overdue.map((item) => (
-                <StatusRow
-                  key={item.key}
-                  tone="overdue"
-                  testId="today-overdue"
-                  title={
-                    <>
-                      {item.peptideName} <span className="font-normal text-ink-2">· {massLabel(item.doseMg)}</span>
-                    </>
-                  }
-                  status={`Not logged · ${wallWhen(`${item.localDate}T${item.localTime}`, "")}`}
-                  action={
-                    <span className="flex shrink-0 gap-2">
-                      <Button needsConnection
-                        variant="outline"
-                        size="md"
-                        className="hidden laptop:inline-flex"
-                        disabled={doseDisabled(item.key)}
-                        saving={pendingOf(item.key) === "skip"}
-                        onClick={() => skip(view.doses[item.key], false)}
-                      >
-                        Mark skipped
-                      </Button>
-                      <Button variant="outline" size="md" disabled={doseDisabled(item.key)} onClick={() => openSheet(item.key)}>
-                        Log
-                      </Button>
-                    </span>
-                  }
-                />
-              ))}
-            </div>
-          ) : null}
-
           {!checkIn.done ? (
             <CheckInCard
               onPick={(feeling) => {
@@ -645,17 +567,16 @@ export function TodayScreen({ view, supplements, lowVials, checkIn, initials, de
           ) : null}
         </div>
 
-        {/* Right: the day rail, the next doses, supplies */}
-        <div className="flex flex-col laptop:col-span-5 laptop:gap-5">
+        <div className="flex flex-col">
           {rail.length ? (
-            <section aria-labelledby="today-schedule" className="mt-4 laptop:mt-0 laptop:rounded-group laptop:border laptop:border-line laptop:bg-surface laptop:px-4 laptop:pt-4 laptop:pb-2">
-              <div className="flex items-baseline justify-between px-2 laptop:px-0">
+            <section aria-labelledby="today-schedule" className="mt-4">
+              <div className="flex items-baseline justify-between px-2">
                 <h2 id="today-schedule" className="text-[20px] font-semibold tracking-[-0.015em]">
                   Schedule
                 </h2>
                 <span className="font-mono text-[13px] font-medium text-ink-3">{rail.length} today</span>
               </div>
-              <ol className="mt-1.5 flex flex-col px-2 laptop:px-0">
+              <ol className="mt-1.5 flex flex-col px-2">
                 {rail.map((entry, index) => (
                   <RailRow
                     key={entry.key}
@@ -677,8 +598,8 @@ export function TodayScreen({ view, supplements, lowVials, checkIn, initials, de
           ) : null}
 
           {next.length ? (
-            <section aria-labelledby="today-next" className="mt-6 laptop:mt-0">
-              <h2 id="today-next" className="px-2 text-[20px] font-semibold tracking-[-0.015em] laptop:px-0">
+            <section aria-labelledby="today-next" className="mt-6">
+              <h2 id="today-next" className="px-2 text-[20px] font-semibold tracking-[-0.015em]">
                 Coming up
               </h2>
               <ul className="mt-2 flex flex-col gap-0 overflow-hidden rounded-group border border-line bg-surface">
@@ -690,8 +611,8 @@ export function TodayScreen({ view, supplements, lowVials, checkIn, initials, de
           ) : null}
 
           {lowVials.length ? (
-            <section aria-labelledby="today-supplies" className="mt-6 flex flex-col gap-2 laptop:mt-0">
-              <h2 id="today-supplies" className="px-2 text-[20px] font-semibold tracking-[-0.015em] laptop:px-0">
+            <section aria-labelledby="today-supplies" className="mt-6 flex flex-col gap-2">
+              <h2 id="today-supplies" className="px-2 text-[20px] font-semibold tracking-[-0.015em]">
                 Supplies
               </h2>
               {lowVials.map((vial) => (
@@ -700,7 +621,7 @@ export function TodayScreen({ view, supplements, lowVials, checkIn, initials, de
             </section>
           ) : null}
 
-          {view.hasCycles ? <p className="mt-6 px-2 text-[13px] text-ink-3 laptop:mt-0 laptop:px-0">{ENDED_NOTE}</p> : null}
+          {view.hasCycles ? <p className="mt-6 px-2 text-[13px] text-ink-3">{ENDED_NOTE}</p> : null}
         </div>
       </div>
 
@@ -729,128 +650,20 @@ export function TodayScreen({ view, supplements, lowVials, checkIn, initials, de
 
 // ── Now block ────────────────────────────────────────────────────────────────
 
-function NowCard({
-  item,
-  detail,
-  mode,
-  today,
-  saving,
-  taken,
-  disabled,
-  onTaken,
-  onDetails,
-}: {
-  item: TodayDose;
-  detail: DoseDetail;
-  mode: "due" | "later" | "next";
-  today: string;
-  saving: boolean;
-  /** Taken with one tap, being saved: the tick in place of the button until the page moves on. */
-  taken: boolean;
-  disabled: boolean;
-  onTaken: () => void;
-  onDetails: () => void;
-}) {
-  const { draw, setup } = item;
-  const pill =
-    mode === "due" ? (
-      <span className="flex h-[26px] items-center gap-1.5 rounded-full bg-signal px-2.5 text-[13px] font-semibold text-on-signal">
-        <i className="size-1.5 rounded-full bg-on-signal" aria-hidden />
-        Due now
-      </span>
-    ) : (
-      <span className="flex h-[26px] items-center rounded-full bg-[color-mix(in_oklab,currentColor_14%,transparent)] px-2.5 text-[13px] font-semibold text-surface">
-        {mode === "later" ? "Later today" : "Next"}
-      </span>
-    );
-  const when = mode === "next" ? wallWhen(`${item.localDate}T${item.localTime}`, today) : clock12(item.localTime);
-  return (
-    <NowBlock aria-label={mode === "next" ? "Next dose" : "Next due"} data-testid="today-hero" data-mode={mode} className="laptop:px-7 laptop:pt-6 laptop:pb-6">
-      <NowHeader pill={pill} time={when} context={item.cycleName} />
-      <div className="mt-4 text-[22px] font-semibold tracking-[-0.015em]" data-testid="hero-name">
-        {item.peptideName}
-      </div>
-      <div className="mt-0.5 text-[14px] text-on-ink-2">
-        {massLabel(item.doseMg)}{item.schedule ? ` · ${item.schedule}` : ""}
-      </div>
-      {draw.kind === "units" && setup ? (
-        <>
-          <NowReading
-            className="mt-3.5"
-            value={<span data-testid="hero-units">{draw.units}</span>}
-            unit="units"
-            secondary={`${draw.volume} mL`}
-            caption={`${setup.syringe}-unit syringe`}
-          />
-          <SyringeRuler className="mt-[18px]" units={draw.units} capacity={setup.syringe} lineSpacing={setup.lineSpacing} onInk notes={false} />
-          {draw.flag ? (
-            <p role="alert" className="mt-2 text-[13px] font-medium text-on-ink-2">
-              {draw.flag}
-            </p>
-          ) : null}
-        </>
-      ) : (
-        <>
-          <NowReading className="mt-3.5" size="m" value={<span data-testid="hero-mg">{massLabel(item.doseMg)}</span>} />
-          <p className="mt-3 text-[13px] text-on-ink-2">
-            {draw.kind === "error" ? `Units can't be calculated with your saved mixture: ${draw.message}` : NO_MIXTURE_NOTE}{" "}
-            <Link href={detail.calculatorHref} className="font-semibold text-surface underline underline-offset-2">
-              {draw.kind === "error" ? "Check it in the calculator" : "Set one up in the calculator"}
-            </Link>
-            {mode === "next" ? "" : " — you can still log Taken."}
-          </p>
-        </>
-      )}
-      {item.stockNote ? (
-        <p className="mt-3 text-[13px] font-semibold text-surface" data-testid="today-stock">
-          {item.stockNote} ·{" "}
-          <Link href="/app/supplies" className="underline underline-offset-2">
-            Personal supplies
-          </Link>
-        </p>
-      ) : null}
-      {mode !== "next" ? (
-        <>
-          <NowActions className="laptop:mt-5 laptop:[&>*:first-child]:w-[240px] laptop:[&>*:first-child]:flex-none">
-            {taken ? (
-              <span data-testid="hero-taken" className={cn(buttonVariants({ size: "lg" }), "cursor-default bg-on-ink-done text-ink active:scale-100")}>
-                <Check aria-hidden strokeWidth={3} />
-                Taken
-              </span>
-            ) : (
-              <Button needsConnection size="lg" onClick={onTaken} saving={saving} disabled={disabled}>
-                <Check aria-hidden />
-                Taken
-              </Button>
-            )}
-            <Button variant="ghost-on-ink" size="lg" onClick={onDetails}>
-              <span className="laptop:hidden">Details</span>
-              <span className="hidden laptop:inline">Add time, site or note</span>
-            </Button>
-          </NowActions>
-          <p className="mt-3 hidden font-mono text-[12px] text-on-ink-2 laptop:block">Press T to log</p>
-        </>
-      ) : null}
-    </NowBlock>
-  );
-}
-
-// ── Check-in card ────────────────────────────────────────────────────────────
-
 function CheckInCard({ onPick }: { onPick: (feeling: number) => void }) {
   return (
     <section
       aria-labelledby="today-checkin"
-      className="rounded-[24px] border border-line bg-surface p-4 laptop:flex laptop:items-center laptop:gap-6"
+      className="rounded-[24px] border border-line bg-surface p-4"
       data-testid="today-checkin"
     >
-      <div className="flex items-baseline justify-between laptop:block laptop:min-w-0 laptop:flex-1">
+      <div className="flex items-baseline justify-between">
         <h2 id="today-checkin" className="text-[17px] font-semibold">
           How do you feel today?
         </h2>
         <span className="font-mono text-[12px] font-medium text-ink-3">Check-in</span>
       </div>
-      <div className="mt-3 grid grid-cols-5 gap-1.5 laptop:mt-0 laptop:w-[340px]">
+      <div className="mt-3 grid grid-cols-5 gap-1.5">
         {[1, 2, 3, 4, 5].map((value) => (
           <button
             key={value}
@@ -1058,9 +871,9 @@ function NextRow({ item, today, divided }: { item: TodayDose; today: string; div
           {interval && item.schedule !== "Daily" ? " · counted from the last actual dose" : ""}
         </span>
         {item.stockNote ? (
-          <span className="mt-0.5 block text-[13px] font-semibold text-low" data-testid="today-stock">
+          <Link href="/app/supplies" className="mt-0.5 block text-[13px] font-semibold text-low" data-testid="today-stock">
             {item.stockNote}
-          </span>
+          </Link>
         ) : null}
       </span>
     </li>
@@ -1071,22 +884,12 @@ function NextRow({ item, today, divided }: { item: TodayDose; today: string; div
 
 function EmptyToday({ body }: { body: string }) {
   return (
-    <section className="flex flex-col items-start rounded-[24px] border-[1.5px] border-dashed border-line px-5 py-6" data-testid="today-empty">
-      <div className="flex items-baseline gap-2">
-        <span className="text-[56px] leading-none font-semibold tracking-[-0.05em]">0</span>
-        <span className="font-mono text-[15px] text-ink-3">doses today</span>
-      </div>
-      <h2 className="mt-4 text-[20px] font-semibold tracking-[-0.015em]">No cycle running</h2>
-      <p className="mt-1 text-[15px] leading-[22px] text-ink-2" data-testid="today-empty-body">
-        {body}
-      </p>
-      <div className="mt-4 flex w-full gap-2">
-        <Link href="/app/cycles/new" className={cn(buttonVariants({ variant: "ink", size: "md" }), "flex-1")}>
-          Build a cycle
-        </Link>
-        <Link href="/app/library" className={cn(buttonVariants({ variant: "outline", size: "md" }), "flex-1")}>
-          Templates
-        </Link>
+    <section className="signal-research" data-testid="today-empty">
+      <div className="zem">
+        <h2><b>No cycle running</b></h2>
+        <p data-testid="today-empty-body">{body}</p>
+        <Link href="/app/cycles/new" className="zx">Build a cycle</Link>
+        <Link href="/app/library" className="zp">Templates</Link>
       </div>
     </section>
   );

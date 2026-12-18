@@ -214,7 +214,8 @@ const current = (cycle: CycleRecord) => cycle.revisions[cycle.revisions.length -
 function focusCycle(cycles: readonly CycleRecord[], now: InstantInput): CycleRecord | null {
   const withPlans = cycles.filter((c) => current(c).plans.length > 0);
   const running = withPlans.find((c) => ["Active", "In break"].includes(cycleStatus(current(c), now)));
-  return running ?? withPlans.find((c) => cycleStatus(current(c), now) === "Ended") ?? withPlans[0] ?? null;
+  return running ?? withPlans.find((c) => cycleStatus(current(c), now) === "Paused")
+    ?? withPlans.find((c) => cycleStatus(current(c), now) === "Ended") ?? withPlans[0] ?? null;
 }
 
 function cycleSub(cycle: CycleRecord | null, now: InstantInput): string {
@@ -225,8 +226,10 @@ function cycleSub(cycle: CycleRecord | null, now: InstantInput): string {
   const status = cycleStatus(revision, now);
   if (status === "Upcoming") return `${cycle.name} · starts ${formatMonthDay(start)}`;
   if (status === "Ended") return `${cycle.name} · ended ${formatMonthDay(end)}`;
+  if (status === "Paused") return `${cycle.name} · Paused`;
   const day = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
-  return `${cycle.name} · day ${day(start, today) + 1} of ${day(start, end) + 1}`;
+  const held = revision.heldDays ?? 0;
+  return `${cycle.name} · day ${day(start, today) + 1 - held} of ${day(start, end) + 1 - held}`;
 }
 
 const planPeptides = (cycle: CycleRecord) => new Map(cycle.revisions.flatMap((r) => r.plans.map((p) => [p.planId, p.peptideId] as const)));

@@ -1,8 +1,8 @@
 // Shared by the Business pages (server and client components alike).
 
-/** The Business pages' frame: phone gutters; laptop `padding 28px 36px` on the 12-column grid. */
-export const BUSINESS_MAIN =
-  "mx-auto flex w-full max-w-[1200px] flex-col pb-[calc(96px+env(safe-area-inset-bottom))] laptop:px-9 laptop:pt-7 laptop:pb-16";
+/** The private app shell supplies the phone width and safe area. */
+export const BUSINESS_MAIN = "mx-auto flex w-full min-w-0 flex-col pb-[calc(var(--navh)+40px)]";
+export const SIGNAL_MAIN = "zs go min-w-0";
 
 export const BUSINESS_PATH = "/admin/business";
 export const STOCK_HREF = "/admin/inventory";

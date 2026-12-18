@@ -1,15 +1,4 @@
-/*
- * Design v3 component styles that need more than utilities: the sheet /
- * drawer layout and motion (COMPONENTS_AND_THEMING §7.11–7.12, §9).
- * Loaded by the private layout only.
- *
- *   phone   bottom sheet, 62 px from the top (or content height), radius 28 on
- *           top, scrim .45; 320 ms up, 240 ms down; drag down to dismiss.
- *   laptop  420 px drawer on the right, full height, scrim .28 over the main
- *           area only (the 232 px sidebar stays visible).
- *   reduced motion: fades only.
- */
-
+/* Signal sheets stay with the phone canvas on larger screens. */
 .alpha-sheet-backdrop {
   position: fixed;
   inset: 0;
@@ -91,40 +80,14 @@
   background: var(--line);
 }
 
-@media (width >= 760px) {
-  .alpha-sheet-backdrop {
-    left: 232px;
-    background: var(--scrim-drawer);
-  }
-
-  .alpha-sheet-viewport {
-    left: 232px;
-    justify-content: flex-end;
-    align-items: stretch;
-  }
-
-  .alpha-sheet,
-  .alpha-sheet[data-size="full"],
-  .alpha-sheet[data-size="screen"] {
-    width: 420px;
-    height: 100dvh;
-    max-height: none;
-    border-radius: 0;
-    padding-top: 0;
-    box-shadow: var(--drawer-shadow);
-    transform: translateX(var(--drawer-swipe-movement-x, 0px));
-  }
-
-  .alpha-sheet[data-starting-style],
-  .alpha-sheet[data-ending-style] {
-    transform: translateX(100%);
-  }
-
-  .alpha-sheet-grabber {
-    display: none;
-  }
+.alpha-sheet-viewport {
+  justify-content: center;
 }
-
+.alpha-sheet {
+  max-width: 430px;
+  background: var(--surf);
+  border: 1px solid var(--line);
+}
 @media (prefers-reduced-motion: reduce) {
   .alpha-sheet {
     transition: opacity 200ms ease;

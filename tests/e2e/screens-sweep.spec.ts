@@ -1,12 +1,7 @@
-// Every private screen on a phone (390×844) and a laptop (1280×820), light
-// and dark (Close, 2026-09-29): it renders in the v3 root with nothing of the
-// old app styles left (no legacy marker, no `app-*` class but the shell's own
-// hooks), nothing runs off the side of the page, and no box cuts its content
-// short. The researcher screens are swept with a full account (a cycle due
-// now, a saved mixture, a tracked vial and a supplement) and an empty one;
-// the admin screens with a stock item holding a purchase and an outside
-// buyer's sale; the sign-in screens signed out. Set SHOTS_DIR to keep a
-// screenshot of each.
+// Signal stays in its centered phone frame on narrow and wide viewports.
+// Both OS color preferences must render the default dark Volt palette.
+// Check the complete private route set with populated and empty accounts.
+// Set SHOTS_DIR to keep screenshots of every screen.
 import { expect, test, type Page } from "@playwright/test";
 import { randomBytes, randomUUID } from "node:crypto";
 import { APP_ORIGIN } from "../../playwright.config";
@@ -22,8 +17,8 @@ const DEVICES = [
 ] as const;
 const SCHEMES = ["light", "dark"] as const;
 
-/** The v3 shell's own class hooks (the tab bar and the shell frame); any other `app-*` class is the old app's. */
-const V3_HOOKS = new Set(["app-tabbar", "app-shell"]);
+/** The Signal shell's own class hooks (the tab bar and the shell frame); any other `app-*` class is the old app's. */
+const SHELL_HOOKS = new Set(["app-tabbar", "app-shell"]);
 
 type Seed = {
   researcher: { email: string; id: string; cycleId: string; peptideId: string; templateId: string };
@@ -110,6 +105,7 @@ const researcherRoutes = (s: Seed) => [
   "/app/me",
   "/app/me/disclaimer",
   "/app/notifications",
+  "/app/install",
 ];
 const EMPTY_ROUTES = ["/app/today", "/app/cycles", "/app/calculator", "/app/progress", "/app/supplements", "/app/supplies", "/app/me"];
 const adminRoutes = (s: Seed) => [
@@ -139,18 +135,26 @@ async function problems(page: Page): Promise<string[]> {
     const describe = (el: Element) =>
       `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ""}${el.getAttribute("data-testid") ? `[data-testid=${el.getAttribute("data-testid")}]` : ""} “${(el.textContent ?? "").trim().slice(0, 40)}”`;
 
-    if (!document.querySelector("body > .alpha")) found.push("not rendered in the v3 root (body > .alpha)");
+    if (!document.querySelector("body > .alpha")) found.push("not rendered in the private root (body > .alpha)");
     for (const el of document.querySelectorAll("[data-legacy-page], [data-legacy-host], .app-root")) found.push(`legacy marker: ${describe(el)}`);
     for (const el of document.querySelectorAll("[class]")) {
       const legacy = [...el.classList].filter((name) => name.startsWith("app-") && !hooks.includes(name));
       if (legacy.length) found.push(`old app class ${legacy.join(" ")}: ${describe(el)}`);
     }
 
-    // The v3 app root clips sideways overflow (the fixed bars need a page
+    // The Signal app root clips sideways overflow (the fixed bars need a page
     // one screen wide), which would hide a page that is too wide: measure
     // with the clip lifted.
     const body = document.body;
     const app = document.querySelector<HTMLElement>("body > .alpha") ?? body;
+    if (document.documentElement.dataset.signal !== "volt" || !document.documentElement.classList.contains("dark")) {
+      found.push("expected Signal with dark Volt defaults");
+    }
+    const frame = app.getBoundingClientRect();
+    const width = document.documentElement.clientWidth;
+    if (Math.abs(frame.width - Math.min(width, 430)) > 1 || Math.abs(frame.left + frame.right - width) > 1) {
+      found.push(`phone frame at ${frame.left}px is ${frame.width}px wide in a ${width}px viewport`);
+    }
     const clip = app.style.overflowX;
     app.style.overflowX = "visible";
     const root = document.documentElement;
@@ -182,15 +186,35 @@ async function problems(page: Page): Promise<string[]> {
       if (style.display === "none" || style.visibility === "hidden") continue;
       const box = el.getBoundingClientRect();
       if (box.width <= 1 || box.height <= 1) continue;
+      // The dial deliberately masks part of its rotating disc. Continue
+      // checking the individual controls and labels inside the mask.
+      if (el.matches(".signal-today .ob-m, .signal-cycles .ob-m")) continue;
+      // Cycle date and time pickers are transparent targets over formatted
+      // text. Only the label is painted. Both inputs still get the iOS check.
+      if (
+        style.opacity === "0" &&
+        el.matches("input.cycle-native:is([type=date],[type=time])") &&
+        el.closest("label")?.querySelector("b")?.textContent?.trim()
+      ) continue;
       const sideways = style.overflowX === "hidden" || style.overflowX === "clip";
       const downwards = style.overflowY === "hidden" || style.overflowY === "clip";
-      if (sideways && style.textOverflow !== "ellipsis" && el.scrollWidth > el.clientWidth + 1)
-        found.push(`cut off sideways (${el.scrollWidth} in ${el.clientWidth}px): ${describe(el)}`);
+      if (sideways && style.textOverflow !== "ellipsis" && el.scrollWidth > el.clientWidth + 1) {
+        // Native text inputs move horizontally with the caret. Verify the
+        // end of a long value is reachable, then restore the original view.
+        let reachable = false;
+        if (el instanceof HTMLInputElement && el.type === "text" && el.value && !el.disabled && !el.readOnly) {
+          const initial = el.scrollLeft;
+          el.scrollLeft = el.scrollWidth;
+          reachable = el.scrollLeft + el.clientWidth >= el.scrollWidth - 1;
+          el.scrollLeft = initial;
+        }
+        if (!reachable) found.push(`cut off sideways (${el.scrollWidth} in ${el.clientWidth}px): ${describe(el)}`);
+      }
       if (downwards && !style.webkitLineClamp.match(/^\d/) && el.scrollHeight > el.clientHeight + 1)
         found.push(`cut off below (${el.scrollHeight} in ${el.clientHeight}px): ${describe(el)}`);
     }
     return found;
-  }, [...V3_HOOKS]);
+  }, [...SHELL_HOOKS]);
 }
 
 /** Opens each route and collects every problem found, so one run lists them all. */
@@ -199,20 +223,29 @@ async function sweep(page: Page, routes: string[], name: string) {
   for (const route of routes) {
     const response = await page.goto(`${APP_ORIGIN}${route}`);
     expect(response?.status(), route).toBeLessThan(400);
-    await expect(page.locator("h1:visible").first(), route).toBeVisible();
+    // The full-screen preview is the editor's secondary pane.
+    const heading = route.endsWith("/preview")
+      ? page.getByTestId("peptide-preview-pane").locator("header h2")
+      : page.locator("h1:visible").first();
+    await expect(heading, route).toBeVisible({ timeout: 15_000 });
+    // A signed-out redirect can render a valid screen. It cannot stand in
+    // for the destination. An absent recovery token intentionally redirects.
+    const expected = route === "/auth/confirm" ? "/auth/recover" : route.split("?")[0];
+    expect(new URL(page.url()).pathname, route).toBe(expected);
     await page.evaluate(() => document.fonts.ready);
     // A route's loading state streams first: when it is still up, check it too.
     // (The component gallery shows the skeletons themselves, busy for good.)
     const busy = page.locator(route === "/admin/design" ? "main:not(main)" : '[aria-busy="true"]');
     if (await busy.count()) for (const problem of await problems(page)) report.push(`${route} (loading): ${problem}`);
     await expect(busy, `${route} finishes loading`).toHaveCount(0, { timeout: 15_000 });
-    await expect(page.locator("h1:visible").first(), route).toBeVisible();
+    await expect(heading, route).toBeVisible({ timeout: 15_000 });
     // A route that failed to load would show its error block instead (the gallery shows it on purpose).
     if (route !== "/admin/design") await expect(page.getByRole("alert").filter({ hasText: /Couldn.t load/ }), route).toHaveCount(0);
+    await page.evaluate(() => document.fonts.ready);
     for (const problem of await problems(page)) report.push(`${route}: ${problem}`);
     if (process.env.SHOTS_DIR) {
       // The whole page, the tab bar in the flow so it hides nothing.
-      const bar = await page.addStyleTag({ content: STATIC_TAB_BAR });
+      const bar = await page.addStyleTag({ content: ".alpha " + STATIC_TAB_BAR });
       await shot(page, `sweep/${name}${route.replace(/[/?=&]+/g, "_")}`, { fullPage: true });
       await bar.evaluate((node) => (node as Element).remove());
     }
@@ -220,13 +253,13 @@ async function sweep(page: Page, routes: string[], name: string) {
   expect(report, `problems on ${name}`).toEqual([]);
 }
 
-// Each test opens up to 17 screens.
-test.describe.configure({ timeout: 120_000 });
+// Each test opens up to 18 screens.
+test.describe.configure({ timeout: 180_000 });
 
 for (const { device, viewport } of DEVICES) {
   for (const scheme of SCHEMES) {
     test.describe(`${device}, ${scheme}`, () => {
-      test.use({ viewport, colorScheme: scheme });
+      test.use({ viewport, colorScheme: scheme, reducedMotion: "reduce" });
 
       test("researcher screens, with a cycle, a mixture, a vial and a supplement", async ({ page }) => {
         await signInAs(page, APP_ORIGIN, seed.researcher.email);

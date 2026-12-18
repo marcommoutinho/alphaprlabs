@@ -11,6 +11,7 @@ import {
   confirmFormError,
   DOSE_ALREADY_TAKEN,
   DOSE_CHANGED,
+  DOSE_CHANGED_LEAD,
   DOSE_GONE,
   DOSE_NOT_YET,
   readConfirmForm,
@@ -235,3 +236,40 @@ export async function undoDoseAction(input: unknown): Promise<UndoActionResult> 
   }
 }
 
+
+function refreshReviewedDay() {
+  revalidatePath("/app/cycles", "layout");
+  revalidatePath("/app/supplies");
+  revalidatePath("/app/progress");
+  refresh();
+}
+
+/** The database verifies every occurrence and the missed local day atomically. */
+export async function skipDayAction(day: string, items: unknown[]): Promise<{ ids: string[] } | { error: string }> {
+  if (!(await currentResearcher())) redirect(signInUrl({ next: "/app/today" }));
+  if (typeof day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(day) || !Array.isArray(items) || !items.length || items.length > 500) {
+    return { error: SKIP_INVALID };
+  }
+  const selection = [];
+  for (const item of items) {
+    const form = readConfirmForm({ ...(item as object), amount: "", site: "", notes: "", actual: null, seenMixtureVersion: null });
+    if (!form) return { error: SKIP_INVALID };
+    selection.push({ key: form.key, request_key: form.requestKey, scheduled_at: form.seenScheduledAt, dose_mg: form.seenDoseMg });
+  }
+  const db = await createClient();
+  const { data, error } = await db.rpc("skip_reviewed_day", { p_day: day, p_items: selection });
+  refreshReviewedDay();
+  if (error || !data) return { error: error?.code.startsWith("AP") ? DOSE_CHANGED_LEAD : SAVE_FAILED_MESSAGE };
+  return { ids: data };
+}
+
+export async function undoDayAction(ids: string[], keys: string[]): Promise<{ error?: string }> {
+  if (!(await currentResearcher())) redirect(signInUrl({ next: "/app/today" }));
+  if (!Array.isArray(ids) || !Array.isArray(keys) || ids.length !== keys.length || !ids.length || ids.length > 500 ||
+      ![...ids, ...keys].every((id) => typeof id === "string" && UUID.test(id))) return { error: UNDO_FAILED };
+  const db = await createClient();
+  const { error } = await db.rpc("undo_reviewed_day", { p_ids: ids, p_keys: keys });
+  refreshReviewedDay();
+  if (!error) return {};
+  return { error: error.code === "AP032" ? UNDO_TOO_LATE : error.code === "AP033" ? UNDO_DEPENDS : UNDO_FAILED };
+}

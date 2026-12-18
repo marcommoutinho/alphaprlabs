@@ -1,12 +1,5 @@
-// R4a–c Cycle builder (design v3): a researcher builds a custom
-// multi-peptide cycle through the three steps and the review, meeting the
-// validation as the first issue plus "(+N more)", in the device's time zone
-// (an untouched start follows the chosen zone); copies a template, which the
-// admin then edits without touching the copy (the handoff scenario); edits
-// the copy's future plan as a new revision; a template naming a peptide no
-// longer offered is copied with it; and another researcher can't open the
-// cycle. Against the real local Supabase; library rows are shared by every
-// run, so names are unique per run.
+// Signal's custom and template builder, validation, per-plan mix links,
+// time zones, revisions and ownership against local Supabase.
 import { expect, test, type Page } from "@playwright/test";
 import { randomBytes } from "node:crypto";
 import { APP_ORIGIN } from "../../playwright.config";
@@ -26,10 +19,7 @@ test.beforeAll(async () => {
   await ensureAccount({ ...ADMIN, role: "admin" });
 });
 
-const step = (page: Page) => page.getByTestId("builder-step");
 const issue = (page: Page) => page.getByTestId("builder-issue");
-const peptideRow = (page: Page, name: string) => page.getByRole("checkbox").filter({ hasText: name });
-const editor = (page: Page) => page.getByTestId("phase-editor");
 const phaseItem = (page: Page, index: number) => page.getByTestId("builder-phase").nth(index);
 const start = (page: Page) => page.getByLabel("Cycle starts");
 
@@ -79,15 +69,15 @@ function localDay(days: number, zone: string) {
   return date.toISOString().slice(0, 10);
 }
 
-/** From the review step back to the last peptide's schedule, and forward again. */
 async function startAfterZone(page: Page, zone: string) {
   await page.getByLabel("Time zone").selectOption(zone);
-  await page.getByRole("button", { name: "Back", exact: true }).click();
-  await expect(step(page)).toHaveText("3 of 3");
-  const value = await start(page).inputValue();
-  await page.getByRole("button", { name: "Review cycle" }).click();
-  await expect(step(page)).toHaveText("Review");
-  return value;
+  return start(page).inputValue();
+}
+
+async function add(page: Page, name: string) {
+  await (await hydrated(page.getByRole("button", { name: "Add peptide" }))).click();
+  await page.getByLabel("Search peptides").fill(name);
+  await page.getByRole("button", { name, exact: true }).click();
 }
 
 test("a researcher builds a multi-peptide custom cycle, with the designed validation", async ({ page }) => {
@@ -101,112 +91,83 @@ test("a researcher builds a multi-peptide custom cycle, with the designed valida
   await signInAs(page, APP_ORIGIN, RESEARCHER.email);
   await expect(page).toHaveURL(`${APP_ORIGIN}/app/today`);
   await page.goto(`${APP_ORIGIN}/app/cycles`);
-  await (await hydrated(page.getByRole("link", { name: "New cycle" }))).click();
+  await (await hydrated(page.getByRole("link", { name: "New cycle" }).first())).click();
+  await page.getByRole("link", { name: /Start blank/ }).click();
   await expect(page).toHaveURL(`${APP_ORIGIN}/app/cycles/new`);
   await expect(page.getByTestId("builder-title")).toHaveText("New cycle");
-  await expect(step(page)).toHaveText("1 of 3");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Choose peptides");
-  await expect(page.getByRole("navigation", { name: "Main" }).locator('[aria-current="page"]')).toHaveText("Cycles");
-
-  // R4a: nothing chosen yet.
-  await (await hydrated(page.getByRole("button", { name: "Choose a peptide" }))).click();
+  const save = page.getByRole("button", { name: "Save cycle" });
+  await (await hydrated(save)).click();
   await expect(issue(page)).toHaveText("Add at least one peptide.");
   // A peptide no longer offered isn't listed.
+  await page.getByRole("button", { name: "Add peptide" }).click();
   const search = page.getByLabel("Search peptides");
   await search.fill(C);
   await expect(page.getByText(`No peptides match “${C}”.`)).toBeVisible();
   await search.fill(t);
-  await expect(page.getByTestId("all-peptides").getByRole("checkbox")).toHaveCount(2);
-  await peptideRow(page, A).click();
-  await peptideRow(page, B).click();
-  await expect(page.getByTestId("selected-peptides").getByRole("checkbox")).toHaveText([A, B]);
+  await expect(page.getByTestId("all-peptides").getByRole("button")).toHaveCount(2);
+  await page.getByRole("button", { name: A }).click();
+  await add(page, B);
+  await expect(page.locator(".zbp > header > b")).toHaveText([A, B]);
   await expect(issue(page)).toHaveCount(0);
-  await page.getByRole("button", { name: "Continue with 2 peptides" }).click();
-
-  // R4b for A: the dose (typed with a comma, then shown in mcg) and a half-filled mix.
-  await expect(step(page)).toHaveText("2 of 3");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(A);
-  const dose = page.getByLabel("Dose", { exact: true });
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await expect(issue(page)).toHaveText(`${A}: enter a dose above 0.`);
+  const first = page.locator(".zbp").first();
+  const second = page.locator(".zbp").nth(1);
+  await page.getByLabel("Name", { exact: true }).fill(name);
+  await page.getByLabel("Goal").fill("Recomposition");
+  const dose = first.getByLabel(/Amount/);
+  await save.click();
+  await expect(issue(page)).toHaveText(`${A} · Phase 1: needs a dose above 0.`);
   await dose.fill("0,4");
-  await page.getByRole("group", { name: "Dose unit" }).getByRole("button", { name: "mcg" }).click();
+  await first.getByText("Days and units").click();
+  await first.getByRole("button", { name: "mcg" }).click();
   await expect(dose).toHaveValue("400");
-  await page.getByLabel("Vial", { exact: true }).fill("10");
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await first.getByText("Vial calculator").click();
+  await first.getByLabel("Vial (mg)").fill("10");
+  await save.click();
   await expect(issue(page)).toHaveText(`${A}: enter the BAC water in mL, or leave the mix empty.`);
-  await page.getByLabel("BAC water").fill("2");
-  // 400 mcg of 10 mg in 2 mL is 0.08 mL: 8 units on the 100-unit syringe.
-  await expect(page.getByTestId("dose-units")).toHaveText("8");
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
-
-  // R4c for A: day 1 is tomorrow in the device's zone; the first phase is open.
-  await expect(step(page)).toHaveText("3 of 3");
+  await first.getByLabel("BAC water").fill("2");
+  await expect(first.getByTestId("dose-units")).toHaveText("8 units");
   await expect(start(page)).toHaveValue(localDay(1, ZONE));
-  await expect(page.getByTestId("cycle-length")).toHaveText("28 days");
-  await expect(editor(page)).toHaveCount(1);
-  await editor(page).getByRole("group", { name: "Frequency" }).getByRole("button", { name: "Every N days" }).click();
-  await editor(page).getByLabel("Every").fill("0");
-  await editor(page).getByLabel("Time").fill("20:00");
-  await page.getByRole("button", { name: "+ Break" }).click();
-  await expect(editor(page).getByLabel("Starts on day")).toHaveValue("29");
-  await editor(page).getByLabel("Starts on day").fill("20");
-  await page.getByRole("button", { name: `Next: ${B}` }).click();
-  // Every issue, in order: per phase as listed, then overlaps.
+  await first.getByLabel("Frequency").selectOption("every");
+  await first.getByLabel("Every (days)").fill("0");
+  await first.getByLabel("Time", { exact: true }).fill("20:00");
+  await first.getByRole("button", { name: "Add break" }).click();
+  const rest = phaseItem(page, 1);
+  await rest.locator("summary").click();
+  await expect(rest.getByLabel("Starts on day")).toHaveValue("29");
+  await rest.getByLabel("Starts on day").fill("20");
+  await second.getByLabel(/Amount/).fill("0.3");
+  await save.click();
   await expect(issue(page)).toHaveText(`${A} · Phase 1: repeat every 1 day or more.`);
   await expect(await allIssues(page, "(+1 more)")).toHaveText([`${A} · Phase 1: repeat every 1 day or more.`, `${A}: Phase 1 and break overlap.`]);
-  await editor(page).getByLabel("Starts on day").fill("29");
-  await expect(editor(page).locator("[data-slot=span]")).toHaveText(new RegExp(`^Days 29–35 · `));
-  await phaseItem(page, 0).getByRole("button").click();
-  await editor(page).getByLabel("Every").fill("5");
-  await expect(page.getByTestId("cycle-length")).toHaveText("35 days");
-  await page.getByRole("button", { name: `Next: ${B}` }).click();
-
-  // B: mg, no mix; weekdays, none chosen at first.
-  await expect(step(page)).toHaveText("2 of 3");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(B);
-  await expect(page.getByRole("group", { name: "Peptides" }).getByRole("button")).toHaveText([A, `${B}`]);
-  await dose.fill("0.3");
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await expect(step(page)).toHaveText("3 of 3");
-  await editor(page).getByRole("group", { name: "Frequency" }).getByRole("button", { name: "Weekdays" }).click();
-  const days = editor(page).getByRole("group", { name: "Weekdays" });
+  await rest.getByLabel("Starts on day").fill("29");
+  await expect(rest.locator("[data-slot=span]")).toContainText("Days 29–35");
+  await first.getByLabel("Every (days)").fill("5");
+  await second.getByLabel("Frequency").selectOption("weekdays");
+  const days = second.getByRole("group", { name: "Weekdays" });
   await expect(days.getByRole("button")).toHaveText(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]);
   for (const day of ["Mon", "Wed", "Fri"]) await days.getByRole("button", { name: day }).click();
-  await editor(page).getByLabel("Starts on day").fill("3");
-  await editor(page).getByLabel("Length (days)").fill("38");
-  await page.getByRole("button", { name: "Review cycle" }).click();
+  await second.getByText("Days and units").click();
+  await second.getByLabel("Starts on day").fill("3");
+  await second.getByLabel("Length (days)").fill("38");
+  await save.click();
   await expect(issue(page)).toHaveText(`${B} · Phase 1: choose at least one weekday.`);
   await days.getByRole("button", { name: "Tue" }).click();
   await days.getByRole("button", { name: "Thu" }).click();
-  await expect(page.getByTestId("cycle-length")).toHaveText("40 days");
-  await page.getByRole("button", { name: "Review cycle" }).click();
-
-  // Review: the time zone is suggested from the device; an untouched start
-  // follows the zone chosen (UTC+14 and UTC-11 are always on different dates).
-  await expect(step(page)).toHaveText("Review");
+  await page.locator("summary", { hasText: "Time zone" }).click();
   await expect(page.getByLabel("Time zone")).toHaveValue(ZONE);
-  await expect(page.getByTestId("review-plan")).toHaveCount(2);
-  await expect(page.getByTestId("review-plan").nth(0)).toContainText("8 units · 100-unit");
-  await expect(page.getByTestId("review-plan").nth(1)).toContainText("No mix");
   expect(await startAfterZone(page, "Pacific/Kiritimati")).toBe(localDay(1, "Pacific/Kiritimati"));
   expect(await startAfterZone(page, "Pacific/Pago_Pago")).toBe(localDay(1, "Pacific/Pago_Pago"));
   expect(await startAfterZone(page, ZONE)).toBe(localDay(1, ZONE));
-  // A start the researcher chose stays.
-  await page.getByRole("button", { name: "Back", exact: true }).click();
   await start(page).fill(localDay(2, ZONE));
-  await page.getByRole("button", { name: "Review cycle" }).click();
   expect(await startAfterZone(page, "Pacific/Kiritimati")).toBe(localDay(2, ZONE));
-  await page.getByRole("button", { name: "Back", exact: true }).click();
   await start(page).fill(localDay(1, ZONE));
-  await page.getByRole("button", { name: "Review cycle" }).click();
   expect(await startAfterZone(page, ZONE)).toBe(localDay(1, ZONE));
-
-  const save = page.getByRole("button", { name: "Start cycle" });
+  await page.getByLabel("Name", { exact: true }).fill("");
+  await page.getByLabel("Goal").fill("");
   await save.click();
   await expect(issue(page)).toHaveText("Give the cycle a name.");
   await expect(await allIssues(page, "(+1 more)")).toHaveText(["Give the cycle a name.", "Add a goal — results are reviewed against it."]);
-  await page.getByLabel("Cycle name").fill(name);
+  await page.getByLabel("Name", { exact: true }).fill(name);
   await page.getByLabel("Goal").fill("Recomposition");
   await page.getByLabel("Starting baseline").fill("82.4 kg");
   await save.click();
@@ -268,43 +229,35 @@ test("a template copy stays the researcher's own when the admin edits the templa
   // A template naming a peptide no longer offered can still be copied, and the
   // copy keeps it (Marco, 2026-09-26); the library list still doesn't offer it.
   await page.goto(`${APP_ORIGIN}/app/cycles/new?template=${withdrawnTemplateId}`);
-  const kept = page.getByTestId("selected-peptides").getByRole("checkbox").filter({ hasText: withdrawnName });
+  const kept = page.locator(".zbp").filter({ hasText: withdrawnName });
   await expect(kept).toBeVisible();
   await expect(kept).toContainText("Not offered");
-  await (await hydrated(page.getByLabel("Search peptides"))).fill(withdrawnName);
-  await expect(page.getByTestId("all-peptides")).toHaveCount(0);
-  await page.getByRole("button", { name: "Continue with 1 peptide" }).click();
-  await expect(page.getByLabel("Dose", { exact: true })).toHaveValue("1");
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await page.getByRole("button", { name: "Review cycle" }).click();
+  await (await hydrated(page.getByRole("button", { name: "Add peptide" }))).click();
+  await page.getByLabel("Search peptides").fill(withdrawnName);
+  await expect(page.getByTestId("all-peptides").getByRole("button")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(kept.getByLabel(/Amount/)).toHaveValue("1");
   await page.getByLabel("Goal").fill("Keep it");
-  await page.getByRole("button", { name: "Start cycle" }).click();
+  await page.getByRole("button", { name: "Save cycle" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Cycle saved." })).toBeVisible();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(withdrawnTemplate);
   const keptCopy = await storedCycle(withdrawnTemplate);
   expect(keptCopy.revisions[0].plans.map((p) => p.peptide_id)).toEqual([withdrawn]);
 
   await page.goto(`${APP_ORIGIN}/app/cycles/new?template=${templateId}`);
-  await expect(page.getByTestId("template-note")).toHaveText(
-    `Started from the supplied template “${templateName}”. This copy is yours — later template changes won't touch it.`,
-  );
-  await expect(page.getByTestId("selected-peptides").getByRole("checkbox")).toHaveText([A, B]);
-  await (await hydrated(page.getByRole("button", { name: "Continue with 2 peptides" }))).click();
-  await expect(page.getByLabel("Dose", { exact: true })).toHaveValue("400");
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(page.getByTestId("template-note")).toContainText("Your own copy of the template, your own responsibility.");
+  await expect(page.locator(".zbp > header > b")).toHaveText([A, B]);
+  await expect(page.getByLabel(/Amount/).first()).toHaveValue("400");
   // Day 1 is tomorrow in the cycle's zone (the device's, suggested).
   const tomorrow = localDay(1, ZONE);
   await expect(start(page)).toHaveValue(tomorrow);
-  await expect(page.getByTestId("builder-phase")).toHaveCount(2);
+  await expect(page.getByTestId("builder-phase")).toHaveCount(3);
   await expect(phaseItem(page, 1)).toHaveAttribute("data-kind", "break");
   await expect(phaseItem(page, 1)).toContainText("Break");
-  await page.getByRole("button", { name: `Next: ${B}` }).click();
-  await expect(page.getByLabel("Dose", { exact: true })).toHaveValue("300");
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await page.getByRole("button", { name: "Review cycle" }).click();
-  await expect(page.getByLabel("Cycle name")).toHaveValue(templateName);
+  await expect(page.getByLabel(/Amount/).nth(1)).toHaveValue("300");
+  await expect(page.getByLabel("Name", { exact: true })).toHaveValue(templateName);
   await page.getByLabel("Goal").fill("Recomp");
-  await page.getByRole("button", { name: "Start cycle" }).click();
+  await page.getByRole("button", { name: "Save cycle" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Cycle saved." })).toBeVisible();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(templateName);
   const copied = await storedCycle(templateName);
@@ -318,20 +271,14 @@ test("a template copy stays the researcher's own when the admin edits the templa
 
   // Edit future plan: the builder shows the copy, and a dose change is saved as revision 2.
   await page.goto(`${APP_ORIGIN}/app/cycles/${copied.id}/edit`);
-  await expect(page.getByTestId("builder-title")).toHaveText("Edit future plan");
-  await expect(page.getByTestId("selected-peptides").getByRole("checkbox")).toHaveText([A, B]);
-  await (await hydrated(page.getByRole("button", { name: "Continue with 2 peptides" }))).click();
-  const dose = page.getByLabel("Dose", { exact: true });
+  await expect(page.getByTestId("builder-title")).toHaveText("Edit cycle");
+  await expect(page.locator(".zbp > header > b")).toHaveText([A, B]);
+  const dose = await hydrated(page.getByLabel(/Amount/).first());
   await expect(dose).toHaveValue("400");
   await dose.fill("500");
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(start(page)).toHaveValue(tomorrow);
-  await expect(editor(page).getByLabel("Dose", { exact: true })).toHaveValue("500");
-  await page.getByRole("button", { name: `Next: ${B}` }).click();
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await page.getByRole("button", { name: "Review cycle" }).click();
   await expect(page.getByLabel("Time zone")).toHaveValue(ZONE);
-  await page.getByRole("button", { name: "Save future changes" }).click();
+  await page.getByRole("button", { name: "Save cycle" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Future plan updated. Recorded history is unchanged." })).toBeVisible();
   await expect(page).toHaveURL(`${APP_ORIGIN}/app/cycles/${copied.id}`);
   const revised = await storedCycle(templateName);
@@ -347,7 +294,7 @@ test("a template copy stays the researcher's own when the admin edits the templa
   await expect(page.getByText("This page could not be found.")).toBeVisible();
 });
 
-test("the builder works at phone width, over the tab bar", async ({ page }) => {
+test("the builder works at phone width", async ({ page }) => {
   const t = randomBytes(3).toString("hex");
   const A = `Phone builder ${t}`;
   await seedPeptide(A);
@@ -355,28 +302,15 @@ test("the builder works at phone width, over the tab bar", async ({ page }) => {
   await signInAs(page, APP_ORIGIN, RESEARCHER.email);
   await expect(page).toHaveURL(`${APP_ORIGIN}/app/today`);
   await page.goto(`${APP_ORIGIN}/app/cycles/new`);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Choose peptides");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("New cycle");
   const noSideScroll = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
-  // Full screen: the footer's button sits where the tab bar would be, and is the one hit there.
-  const footer = page.getByRole("button", { name: "Choose a peptide" });
-  const box = (await footer.boundingBox())!;
-  expect(box.y + box.height).toBeGreaterThan(844 - 120);
-  expect(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest("button")?.textContent, [box.x + box.width / 2, box.y + box.height / 2])).toBe(
-    "Choose a peptide",
-  );
-  expect(await noSideScroll()).toBe(true);
-
-  await (await hydrated(page.getByLabel("Search peptides"))).fill(A);
-  await peptideRow(page, A).click();
-  await page.getByRole("button", { name: "Continue with 1 peptide" }).click();
-  await page.getByLabel("Dose", { exact: true }).fill("250");
-  expect(await noSideScroll()).toBe(true);
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await add(page, A);
+  await page.getByLabel(/Amount/).fill("250");
   await expect(page.getByTestId("lane-preview")).toBeVisible();
   expect(await noSideScroll()).toBe(true);
-  await page.getByRole("button", { name: "Review cycle" }).click();
+  await page.locator("summary", { hasText: "Time zone" }).click();
   // One column: the time zone sits below the name.
-  const [nameBox, zoneBox] = [await page.getByLabel("Cycle name").boundingBox(), await page.getByLabel("Time zone").boundingBox()];
+  const [nameBox, zoneBox] = [await page.getByLabel("Name", { exact: true }).boundingBox(), await page.getByLabel("Time zone").boundingBox()];
   expect(zoneBox!.y).toBeGreaterThan(nameBox!.y + nameBox!.height);
   expect(await noSideScroll()).toBe(true);
 });

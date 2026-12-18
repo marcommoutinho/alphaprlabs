@@ -146,6 +146,7 @@ test("share with the team, read the full history read-only, stop, and the admin'
   await expect(me.getByTestId("me-since")).toHaveText(/^Researcher since \w{3} \d{4}$/);
   await expect(me.getByTestId("me-supplies-value")).toHaveText("On");
   await expect(me.getByTestId("me-supplements-value")).toHaveText("1 routine");
+  await me.getByTestId("me-access").click();
   const card = me.getByTestId("support-card");
   const sharingSwitch = me.getByRole("switch", { name: "Let admins view my history" });
   await expect(card).toHaveAttribute("data-sharing", "false");
@@ -157,10 +158,10 @@ test("share with the team, read the full history read-only, stop, and the admin'
   await signInAs(admin, APP_ORIGIN, s.admin.email);
   await expect(admin).toHaveURL(`${APP_ORIGIN}/app/today`);
   await admin.goto(`${APP_ORIGIN}/admin/people`);
-  const row = admin.getByTestId("person-line").filter({ hasText: s.researcher.email });
+  const row = admin.getByTestId("person-row").filter({ hasText: s.researcher.email });
   await expect(admin.getByRole("heading", { level: 1 })).toHaveText("People");
   await expect(row.getByTestId("person-status")).toHaveText("Private");
-  await expect(row.getByTestId("view-history")).toHaveCount(0);
+  await expect(row).not.toHaveAttribute("href");
   await admin.goto(history);
   await expect(admin.getByTestId("history-denied")).toBeVisible();
   await expect(admin.getByRole("heading", { level: 1 })).toHaveText(s.researcher.name);
@@ -190,7 +191,7 @@ test("share with the team, read the full history read-only, stop, and the admin'
   await admin.goto(`${APP_ORIGIN}/admin/people`);
   await expect(row.getByTestId("person-status")).toHaveText(/^Shared since \w{3} \d+$/);
   await expect(row.getByTestId("person-status")).toHaveAttribute("data-tone", "shared");
-  await row.getByTestId("view-history").click();
+  await row.click();
   await expect(admin).toHaveURL(history);
   await expect(admin.getByRole("heading", { level: 1 })).toHaveText(s.researcher.name);
   await expect(admin.getByTestId("history-banner")).toHaveText(/^Read-only · shared by Jordan on \w{3} \d+$/);
@@ -231,10 +232,10 @@ test("share with the team, read the full history read-only, stop, and the admin'
   await expect(admin.getByTestId("researcher-history")).toHaveCount(0);
   await expect(admin.getByText(s.cycleName)).toHaveCount(0);
   // ... People shows the revoke and no way in, and opening them again is denied.
-  await admin.getByRole("link", { name: "‹ People" }).click();
+  await admin.getByTestId("back-link").click();
   await expect(admin.getByRole("heading", { level: 1 })).toHaveText("People");
   await expect(row.getByTestId("person-status")).toHaveText(/^Private · revoked \w{3} \d+$/);
-  await expect(row.getByTestId("view-history")).toHaveCount(0);
+  await expect(row).not.toHaveAttribute("href");
   await admin.goto(history);
   await expect(admin.getByTestId("denied-text")).toHaveText(DENIED);
   await expect(admin.getByText(s.cycleName)).toHaveCount(0);

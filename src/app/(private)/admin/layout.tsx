@@ -10,7 +10,9 @@ export default async function AdminLayout({ children }: Readonly<{ children: Rea
   const admin = await requireAdmin();
   return (
     <AppShell identity={{ name: admin.name, email: admin.email, role: admin.role }}>
-      <RecordProvider>{children}</RecordProvider>
+      <RecordProvider>
+        <div className="biz">{children}</div>
+      </RecordProvider>
     </AppShell>
   );
 }

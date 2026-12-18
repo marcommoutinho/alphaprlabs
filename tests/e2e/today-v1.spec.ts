@@ -35,15 +35,15 @@ test.describe("phone, light", () => {
     await open(page, email);
     const hero = page.getByTestId("today-hero");
     await expect(hero.getByTestId("hero-name")).toHaveText(A);
-    await expect(page.getByTestId("today-done")).toHaveText("0 of 3 done");
-    // Items 1-4 of R1 are within the first screen: the header, the Now block, the overdue rows and the check-in card start above the tab bar.
-    await expect(page.getByTestId("today-checkin")).toBeInViewport();
+    await expect(page.locator(".ob-n.xL,.ob-n.xS")).toHaveCount(0);
+    await expect(page.locator(".ob-hub")).toBeInViewport();
+    await expect(page.getByTestId("today-checkin")).toBeVisible();
     expect(await noSideScroll(page)).toBe(true);
 
-    await (await hydrated(hero.getByRole("button", { name: "Taken", exact: true }))).click();
+    await (await hydrated(page.locator(".ob-hub"))).click();
     const toast = page.getByRole("status").filter({ hasText: `${A} · 400 mcg logged at ` });
     await expect(toast).toBeVisible();
-    await expect(page.getByTestId("today-done")).toHaveText("1 of 3 done");
+    await expect(page.locator(".ob-n.xL,.ob-n.xS")).toHaveCount(1);
     await expect(hero.getByTestId("hero-name")).not.toHaveText(A);
     expect(await table("dose_records", cycleId)).toHaveLength(1);
 
@@ -51,13 +51,13 @@ test.describe("phone, light", () => {
     await expect(page.getByRole("status").filter({ hasText: `Undone. ${A} is open again.` })).toBeVisible();
     // The Now block is back on A, due now; nothing is recorded, and the audit trail keeps what was undone.
     await expect(hero.getByTestId("hero-name")).toHaveText(A);
-    await expect(page.getByTestId("today-done")).toHaveText("0 of 3 done");
+    await expect(page.locator(".ob-n.xL,.ob-n.xS")).toHaveCount(0);
     expect(await table("dose_records", cycleId)).toEqual([]);
     const [voided] = await table("dose_voids", cycleId);
     expect(voided).toMatchObject({ kind: "taken" });
 
     // A new Taken records it again (a new request).
-    await hero.getByRole("button", { name: "Taken", exact: true }).click();
+    await page.locator(".ob-hub").click();
     await expect(page.getByRole("status").filter({ hasText: `${A} · 400 mcg logged at ` })).toBeVisible();
     await expect.poll(async () => (await table("dose_records", cycleId)).length).toBe(1);
   });
@@ -83,7 +83,7 @@ test.describe("phone, dark", () => {
     await open(page, email);
     expect(await darkPaper(page)).not.toBe("rgb(242, 242, 238)");
     // R2 for today's dose: 0.6 mg in the vial, 0.2 left after it: less than the next planned 0.4 mg.
-    await (await hydrated(page.getByTestId("today-hero").getByRole("button", { name: "Details" }))).click();
+    await (await hydrated(page.getByTestId("hero-name").getByRole("button"))).click();
     const due = page.getByRole("dialog", { name: A });
     await expect(due.getByTestId("sheet-reading")).toHaveText("20");
     const after = due.getByTestId("sheet-vial-after");
@@ -119,7 +119,7 @@ test.describe("phone, dark", () => {
     expect(dose.site).toBe("Abdomen L");
     // No mixture then, so nothing was deducted: nothing is low yet. Today's Taken leaves 0.2 mg.
     await expect(page.getByTestId("today-low")).toHaveCount(0);
-    await page.getByTestId("today-hero").getByRole("button", { name: "Taken", exact: true }).click();
+    await page.locator(".ob-hub").click();
     await expect(page.getByRole("status").filter({ hasText: `${A} · 400 mcg logged at ` })).toBeVisible();
     // The vial is now low: the Supplies row says so and links to it.
     const low = page.getByTestId("today-low");
@@ -145,10 +145,10 @@ test.describe("laptop, dark", () => {
     const { email, A, B, cycleId } = await seedToday("skip");
     await open(page, email);
     const hero = page.getByTestId("today-hero");
-    await expect(hero).toContainText("Press T to log");
-    await expect(page.getByTestId("today-overdue-count")).toHaveText("2 overdue");
+    await expect(page.locator(".ob-hub")).toBeEnabled();
+    await expect(page.getByTestId("today-overdue")).toHaveCount(2);
 
-    await (await hydrated(hero.getByRole("button", { name: "Add time, site or note" }))).click();
+    await (await hydrated(hero.getByTestId("hero-name").getByRole("button"))).click();
     const sheet = page.getByRole("dialog", { name: A });
     await sheet.getByRole("button", { name: "Skip", exact: true }).click();
     await expect(sheet).toBeHidden();
@@ -157,15 +157,15 @@ test.describe("laptop, dark", () => {
     await expect(railA.getByTestId("today-row-status")).toHaveText("Skipped");
     await expect(railA.locator('[data-state="skipped"]')).toHaveCount(1);
     // Skipped counts as done for the day, not missed.
-    await expect(page.getByTestId("today-done")).toHaveText("1 of 3 done");
+    await expect(page.locator(".ob-n.xL,.ob-n.xS")).toHaveCount(1);
     await expect(hero.getByTestId("hero-name")).toHaveText(B);
 
     // The laptop's overdue row: Mark skipped.
     const overdueB = page.getByTestId("today-overdue").filter({ hasText: B });
-    await overdueB.getByRole("button", { name: "Mark skipped" }).click();
+    await overdueB.getByRole("button", { name: /^Skip / }).click();
     await expect(page.getByRole("status").filter({ hasText: `${B} · 9:00 AM skipped` })).toBeVisible();
     await expect(overdueB).toHaveCount(0);
-    await expect(page.getByTestId("today-overdue-count")).toHaveText("1 overdue");
+    await expect(page.getByTestId("today-overdue")).toHaveCount(1);
 
     // A skipped dose opens as skipped: nothing to log.
     await railA.getByRole("button").first().click();

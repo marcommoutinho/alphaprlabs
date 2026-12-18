@@ -24,27 +24,28 @@ test.beforeAll(async () => {
 });
 
 // D8's invite card, its inline error and the toast.
-const inviteForm = (page: Page) => page.getByTestId("invite-form-card");
+const inviteForm = (page: Page) => page.getByTestId("invite-form-sheet");
 const alert = (page: Page) => inviteForm(page).getByRole("alert");
 const toast = (page: Page) => page.locator('[data-slot="toast"]');
 // Sign-in, recovery and joining are design v3 (V4): their form error and toast.
 const formError = (page: Page) => page.getByTestId("form-error");
 const v3Toast = (page: Page) => page.locator('[data-slot="toast"]');
-const row = (page: Page, email: string) => page.getByTestId("person-line").filter({ hasText: email });
+const row = (page: Page, email: string) => page.getByTestId("person-row").filter({ hasText: email });
 const status = (page: Page, email: string) => row(page, email).getByTestId("person-status");
 /** The given emails in the order their rows are listed (a missing row is left out). */
 const rowOrder = async (page: Page, emails: string[]) =>
-  (await page.getByTestId("person-line").allTextContents()).flatMap((text) => emails.filter((email) => text.includes(email)));
+  (await page.getByTestId("person-row").allTextContents()).flatMap((text) => emails.filter((email) => text.includes(email)));
 
 async function invite(page: Page, name: string, email: string) {
+  if (!await inviteForm(page).isVisible()) await (await hydrated(page.getByTestId("quick-invite"))).click();
   await (await hydrated(inviteForm(page).getByLabel("Name", { exact: true }))).fill(name);
   await inviteForm(page).getByLabel("Email", { exact: true }).fill(email);
   await inviteForm(page).getByTestId("send-invitation").click();
 }
 
 async function signOut(page: Page) {
-  await (await hydrated(page.locator('button[aria-haspopup="menu"]'))).click();
-  await page.getByRole("menuitem", { name: "Sign out" }).click();
+  await page.goto(`${APP_ORIGIN}/app/me`);
+  await (await hydrated(page.getByRole("button", { name: "Sign out" }))).click();
   await expect(page).toHaveURL(`${APP_ORIGIN}/auth`);
 }
 

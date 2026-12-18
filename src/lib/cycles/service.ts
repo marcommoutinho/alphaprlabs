@@ -93,6 +93,9 @@ type CycleRow = Pick<
   | "template_guidance"
   | "template_updated_at"
   | "current_revision"
+  | "paused_on"
+  | "ended_on"
+  | "held_days"
   | "version"
   | "created_at"
   | "updated_at"
@@ -114,7 +117,7 @@ async function readCycles(db: Db, filter: { ownerId: string } | { cycleId: strin
     (after, limit) => {
       const query = db
         .from("cycles")
-        .select("id, owner_id, name, goal, baseline, template_id, template_name, template_guidance, template_updated_at, current_revision, version, created_at, updated_at");
+        .select("id, owner_id, name, goal, baseline, template_id, template_name, template_guidance, template_updated_at, current_revision, paused_on, ended_on, held_days, version, created_at, updated_at");
       const scoped = byOwner ? query.eq("owner_id", filter.ownerId) : query.eq("id", filter.cycleId);
       return (after ? scoped.gt("id", after.id) : scoped).order("id").limit(limit);
     },
@@ -211,7 +214,13 @@ async function readCycles(db: Db, filter: { ownerId: string } | { cycleId: strin
       createdAt: row.created_at,
       updatedAt: row.updated_at,
       // Up to the current revision: one saved concurrently is not current yet.
-      revisions: (revisionsOf.get(row.id) ?? []).filter((revision) => revision.number <= row.current_revision),
+      revisions: (revisionsOf.get(row.id) ?? []).filter((revision) => revision.number <= row.current_revision)
+        .map((rev) => rev.number !== row.current_revision ? rev : {
+          ...rev,
+          ...(row.paused_on && { pausedOn: row.paused_on }),
+          ...(row.ended_on && { endedOn: row.ended_on }),
+          ...(row.held_days && { heldDays: row.held_days }),
+        }),
     }));
 }
 

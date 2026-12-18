@@ -1,5 +1,5 @@
-import { BuilderLoading } from "@/components/research/cycles/builder/builder-loading";
+import { CycleLoading } from "@/components/research/cycles/builder/builder-loading";
 
-export default function EditCycleLoading() {
-  return <BuilderLoading title="Edit future plan" />;
+export default function Loading() {
+  return <CycleLoading title="Edit cycle" />;
 }

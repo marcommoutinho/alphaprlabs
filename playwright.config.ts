@@ -34,9 +34,9 @@ export default defineConfig({
   },
   projects: [
     { name: "chromium", use: { ...devices["Desktop Chrome"] } },
-    // Safari's engine, as an iPhone, for the docked tab bar only
+    // Safari's engine, as an iPhone, for the dock and Signal flows
     // (`npx playwright install webkit` once).
-    { name: "webkit-phone", use: { ...devices["iPhone 13"] }, testMatch: /tab-bar-docked\.spec\.ts/ },
+    { name: "webkit-phone", use: { ...devices["iPhone 13"] }, testMatch: /(tab-bar-docked|signal)\.spec\.ts/ },
   ],
   webServer: {
     command: `npm run build && npx next start -p ${port}`,

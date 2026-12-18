@@ -1,6 +1,6 @@
-// V5 Business (design v3 A1 / A2 Overview, A13 / D9 12 months, A3 / D4 Stock,
-// A6 states) against the real local Supabase, on a phone and a laptop, light
-// and dark. Other specs record sales today at the same time, so exact figures
+// Signal Business overview, 12 months and stock against local Supabase.
+// The same layout applies for both device color preferences at all widths.
+// Other specs record sales today at the same time, so exact figures
 // are checked on a custom range of two past days no other test uses (chosen
 // per run); today's views are checked for structure. Exact totals over
 // 1,000+ sales: tests/integration/business-overview-owner.test.ts.
@@ -9,7 +9,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import Decimal from "decimal.js";
 import { APP_ORIGIN } from "../../playwright.config";
-import { money } from "../../src/lib/alpha/format";
+import { money, shortDate } from "../../src/lib/alpha/format";
 import { isLow, stockTotals } from "../../src/lib/business/stock";
 import { MONTHS_CSV_HEADER } from "../../src/lib/business/overview";
 import { addDays, monthsLabel, monthStart, rangeLabel, sameDaysWindow } from "../../src/lib/business/period";
@@ -152,7 +152,9 @@ for (const scheme of ["light", "dark"] as const) {
       const today = businessToday();
       await page.setViewportSize(PHONE);
       await signInAdmin(page);
-      await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Business" }).click();
+      const tabs = page.getByRole("navigation", { name: "Main" });
+      await (await hydrated(tabs.getByRole("button", { name: "More" }))).click();
+      await tabs.getByRole("link", { name: "Business" }).click();
       await expect(page).toHaveURL(`${APP_ORIGIN}/admin/business`);
 
       // A1 Month (the default): header, Now block, actions, tiles, revenue by day, low stock, recent sales, by seller.
@@ -171,8 +173,8 @@ for (const scheme of ["light", "dark"] as const) {
       await expect(phone.getByRole("button", { name: "Record sale" })).toBeVisible();
       await expect(phone.getByRole("button", { name: "Record purchase" })).toBeVisible();
       await expect(phone.getByTestId("tile-stock")).toContainText("Stock value");
-      await expect(phone.getByTestId("revenue-by-day").locator("i")).toHaveCount(Number(today.slice(8)));
-      await expect(phone.getByTestId("revenue-by-day").locator("i").last()).toHaveAttribute("data-today", "true");
+      await expect(phone.getByTestId("revenue-by-day").locator("g")).toHaveCount(Number(today.slice(8)));
+      await expect(phone.getByTestId("revenue-by-day").locator("g").last()).toHaveAttribute("data-today", "true");
       await expect(phone.getByRole("heading", { name: /^Low stock/ })).toBeVisible();
       const lowRows = phone.getByTestId("low-row");
       expect(await lowRows.count()).toBeGreaterThan(0);
@@ -187,9 +189,9 @@ for (const scheme of ["light", "dark"] as const) {
       await expect(page).toHaveURL(`${APP_ORIGIN}/admin/business?range=week`);
       await expect(main).toHaveAttribute("data-period", "week");
       await expect(periods.locator('[aria-current="page"]')).toHaveText("Week");
-      const bars = phone.getByTestId("revenue-by-day").locator("i");
+      const bars = phone.getByTestId("revenue-by-day").locator("g");
       await expect(bars).toHaveCount(7);
-      await expect(bars.nth(0)).toHaveAttribute("data-day", addDays(today, -6));
+      expect(await bars.nth(0).getAttribute("aria-label")).toContain(shortDate(addDays(today, -6)));
       await expect(bars.nth(6)).toHaveAttribute("data-today", "true");
       if (scheme === "light") await shot(page, "business-week-phone");
 
@@ -205,14 +207,16 @@ for (const scheme of ["light", "dark"] as const) {
       await picker.getByRole("button", { name: "Show range" }).click();
       await expect(page).toHaveURL(`${APP_ORIGIN}/admin/business?from=${day}&to=${next}`);
       await expect(main).toHaveAttribute("data-period", "custom");
-      await expect(periods.locator('[aria-current="page"]')).toHaveText(rangeLabel({ from: day, to: next }));
+      await expect(
+        periods.getByRole("button", { name: "Custom range " + rangeLabel({ from: day, to: next }) + ", change" }),
+      ).toHaveAttribute("aria-current", "page");
       const now = phone.getByTestId("now");
       await expect(now).toContainText("5 vials sold");
-      await expect(now).toContainText("$12.00CAD");
+      await expect(now).toContainText("$12.00");
       await expect(phone.getByTestId("margin")).toHaveText("32.4% of revenue");
       await expect(phone.getByTestId("now-rows")).toHaveText("Revenue$37.00Cost of stock sold− $25.00Gross profit$12.00");
       await expect(phone.getByTestId("tile-sold")).toContainText("avg $7.40 each");
-      await expect(phone.getByTestId("revenue-by-day").locator("i")).toHaveCount(2);
+      await expect(phone.getByTestId("revenue-by-day").locator("g")).toHaveCount(2);
       await expect(phone.getByTestId("best-day")).toHaveText(`best ${rangeLabel({ from: day, to: day })} · $35.00`);
       // Per-seller totals for the period stay on the overview (and on the Ledger).
       const sellers = phone.getByTestId("seller-row");
@@ -225,10 +229,14 @@ for (const scheme of ["light", "dark"] as const) {
 
       // A day at a loss: the minus sign and the missed colour.
       await page.goto(`${APP_ORIGIN}/admin/business?from=${next}&to=${next}`);
-      await expect(phone.getByTestId("now")).toContainText("− $3.00CAD");
+      await expect(phone.getByTestId("now")).toContainText("− $3.00");
       await expect(phone.getByTestId("margin")).toHaveText("−150.0% of revenue");
       const [loss, plain] = await Promise.all([
-        phone.getByTestId("now").locator('[data-negative="true"]').first().evaluate((el) => getComputedStyle(el).color),
+        phone
+          .getByTestId("now")
+          .locator('[data-negative="true"]')
+          .first()
+          .evaluate((el) => getComputedStyle(el).color),
         phone.getByTestId("now").evaluate((el) => getComputedStyle(el).color),
       ]);
       expect(loss).not.toBe(plain);
@@ -239,7 +247,7 @@ for (const scheme of ["light", "dark"] as const) {
       await expect(main).toHaveAttribute("data-period", "12m");
       await expect(page.getByTestId("business-header-phone")).toContainText(monthsLabel(monthStart(today, -11), today));
       const twelve = page.getByTestId("twelve-phone");
-      await expect(twelve.getByTestId("now")).toContainText(/Gross profit · \w+ to date/);
+      await expect(twelve.getByTestId("now")).toContainText(/\w+ to date/);
       await expect(twelve.getByTestId("same-days-change")).toContainText(`vs ${rangeLabel(sameDaysWindow(today).previous)}`);
       await expect(twelve.getByTestId("sales-by-month").locator("> *")).toHaveCount(12);
       await expect(twelve.getByTestId("purchases-by-month").locator("> *")).toHaveCount(12);
@@ -254,51 +262,42 @@ for (const scheme of ["light", "dark"] as const) {
   });
 }
 
-test("laptop: A2 Overview for a period, D9 12 months with its month table and Export CSV", async ({ page }) => {
+test("laptop: phone Overview, seller figures, 12 months and Export CSV", async ({ page }) => {
   const { day, next } = await seedPeriod();
   const today = businessToday();
   await page.setViewportSize(LAPTOP);
   await signInAdmin(page);
-  const nav = page.getByRole("navigation", { name: "Main" });
-  await nav.getByRole("link", { name: "Overview" }).click();
-  await expect(page).toHaveURL(`${APP_ORIGIN}/admin/business`);
-  await expect(h1(page)).toHaveText("Overview");
-  await expect(nav.locator('[aria-current="page"]')).toHaveText("Overview");
-  const header = page.getByTestId("business-header-laptop");
+  await page.goto(APP_ORIGIN + "/admin/business");
+  const header = page.getByTestId("business-header-phone");
+  const view = page.getByTestId("period-phone");
+  await expect(header).toContainText("Admin · Priya");
   await expect(header).toContainText(rangeLabel({ from: monthStart(today), to: today }, "header"));
-  await expect(header.getByRole("button", { name: "Record purchase" })).toBeVisible();
-  await expect(header.getByRole("button", { name: "Record sale" })).toBeVisible();
-  const laptop = page.getByTestId("period-laptop");
-  await expect(laptop.getByTestId("revenue-by-day")).toBeVisible();
-  await expect(laptop.getByTestId("low-stock-table")).toBeVisible();
-  await expect(laptop.getByTestId("recent-sales-table")).toBeVisible();
-  // The Stock counter in the sidebar: this run's item is low.
-  await expect(nav.getByRole("link", { name: /^Stock/ })).toContainText(/\d+ low$/);
+  expect(await view.evaluate((el) => el.getBoundingClientRect().width)).toBeLessThanOrEqual(430);
+  for (const name of ["Record purchase", "Record sale"]) await expect(view.getByRole("button", { name })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Business" }).getByRole("link", { name: /^Stock/ })).toContainText(/\d+$/);
   await shot(page, "overview-laptop");
-
-  await page.goto(`${APP_ORIGIN}/admin/business?from=${day}&to=${next}`);
+  await page.goto(APP_ORIGIN + "/admin/business?from=" + day + "&to=" + next);
   await expect(header).toContainText(rangeLabel({ from: day, to: next }, "header"));
-  await expect(laptop.getByRole("region", { name: "Gross profit" })).toContainText("32.4% of revenue · 5 vials sold");
-  await expect(laptop.getByRole("region", { name: "Gross profit" })).toContainText("Revenue$37.00Cost of stock$25.00Gross profit$12.00");
-  const seller = laptop.getByTestId("by-seller-table").locator("tbody tr");
-  await expect(seller.filter({ hasText: ADMIN.name })).toHaveText(`${ADMIN.name}4$29.00$20.00$9.00`);
-  await expect(seller.filter({ hasText: SECOND.name })).toHaveText(`${SECOND.name}1$8.00$5.00$3.00`);
-
-  // D9: 12 months, the month table newest first, the same-days footnote, and the CSV.
+  await expect(view.getByTestId("now")).toContainText("5 vials sold");
+  await expect(view.getByTestId("margin")).toContainText("32.4% of revenue");
+  await expect(view.getByTestId("now-rows")).toHaveText("Revenue$37.00Cost of stock sold− $25.00Gross profit$12.00");
+  await expect(view.getByTestId("seller-row").filter({ hasText: ADMIN.name })).toContainText("4 vials · rev $29.00 · cost $20.00$9.00GP");
+  await expect(view.getByTestId("seller-row").filter({ hasText: SECOND.name })).toContainText("1 vial · rev $8.00 · cost $5.00$3.00GP");
   await page.getByRole("navigation", { name: "Period" }).getByRole("link", { name: "12 months" }).click();
-  await expect(page).toHaveURL(`${APP_ORIGIN}/admin/business?range=12m`);
+  await expect(page).toHaveURL(APP_ORIGIN + "/admin/business?range=12m");
   await expect(header).toContainText(monthsLabel(monthStart(today, -11), today));
-  const twelve = page.getByTestId("twelve-laptop");
-  const table = twelve.getByTestId("month-table-row");
-  await expect(table).toHaveCount(12);
-  await expect(table.first()).toContainText("to date");
-  await expect(twelve.getByRole("region", { name: "Month by month" })).toContainText("* vs the same days of");
-  // Purchases by supplier (V6): named suppliers first, then those without one.
+  const twelve = page.getByTestId("twelve-phone");
+  await twelve.getByRole("button", { name: "Show all 12 months" }).click();
+  const rows = twelve.getByTestId("month-row");
+  await expect(rows).toHaveCount(12);
+  await expect(rows.first()).toContainText("to date");
+  await expect(twelve.getByTestId("same-days-change")).toContainText("vs " + rangeLabel(sameDaysWindow(today).previous));
   await expect(twelve.getByTestId("supplier-row").last()).toContainText("No supplier recorded");
   await shot(page, "12m-laptop");
-
-  const [download] = await Promise.all([page.waitForEvent("download"), header.getByRole("link", { name: "Export CSV" }).click()]);
-  expect(download.suggestedFilename()).toBe(`alpha-business-months_${monthStart(today, -11).slice(0, 7)}_to_${today.slice(0, 7)}.csv`);
+  const [download] = await Promise.all([page.waitForEvent("download"), twelve.getByRole("link", { name: "Export CSV" }).click()]);
+  expect(download.suggestedFilename()).toBe(
+    "alpha-business-months_" + monthStart(today, -11).slice(0, 7) + "_to_" + today.slice(0, 7) + ".csv",
+  );
   const csv = readFileSync((await download.path())!, "utf8");
   const lines = csv.replace(/^﻿/, "").split("\r\n");
   expect(lines[0]).toBe(MONTHS_CSV_HEADER.join(","));
@@ -316,36 +315,39 @@ test.describe("Stock", () => {
       await signInAdmin(page);
       await page.goto(`${APP_ORIGIN}/admin/business`);
       await page.getByTestId("period-phone").getByRole("link", { name: "Stock", exact: true }).click();
-      await expect(page).toHaveURL(`${APP_ORIGIN}/admin/inventory`);
+      await expect(page).toHaveURL(APP_ORIGIN + "/admin/inventory?filter=low");
       await expect(h1(page)).toHaveText("Stock");
-      await expect(page.getByTestId("stock-summary")).toHaveText(/^[\d,]+ vials? · \$[\d,]+\.\d{2} at cost$/);
-      // A3 has its own bar back to Business instead of the Business links.
-      await expect(page.getByRole("navigation", { name: "Business" })).toHaveCount(0);
+      await expect(page.getByTestId("stock-summary")).toContainText(/Vials on hand\$[\d,]+\.\d{2} at cost/);
       const stock = page.getByTestId("stock");
-      await expect(stock.getByRole("link", { name: "Business", exact: true })).toHaveAttribute("href", "/admin/business");
+      await expect(page.getByRole("navigation", { name: "Business" }).getByRole("link", { name: "Overview" })).toHaveAttribute(
+        "href",
+        "/admin/business",
+      );
       // Record purchase opens its sheet over Stock (V6).
       await (await hydrated(stock.getByRole("button", { name: "Record purchase" }))).click();
       await expect(page.getByRole("dialog").getByRole("heading", { name: "Record purchase" })).toBeVisible();
-      await expect(page).toHaveURL(`${APP_ORIGIN}/admin/inventory`);
+      await expect(page).toHaveURL(APP_ORIGIN + "/admin/inventory?filter=low");
       await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
       await expect(page.getByRole("dialog")).toHaveCount(0);
       await shot(page, `stock-phone-${scheme}`);
 
-      const search = await hydrated(page.getByRole("searchbox", { name: "Search stock" }));
+      const search = await hydrated(page.getByLabel("Search stock"));
       await search.fill(item.name.toLowerCase());
       const row = page.getByTestId("stock-row");
       await expect(row).toHaveCount(1);
-      await expect(row).toHaveAttribute("data-low", "true");
+      await expect(row).toHaveAccessibleName(/, low$/);
       await expect(row.getByTestId("stock-count")).toHaveText("7");
-      await expect(row).toContainText("$35.00");
-      await expect(page.getByRole("region", { name: "Low · 1" })).toBeVisible();
+      await expect(row).toContainText("Low · reorder at 10");
+      await expect(page.getByTestId("stock-rack").filter({ hasText: item.name })).toBeVisible();
       await search.fill("no such compound");
       await expect(page.getByTestId("stock-no-match")).toHaveText("No stock item matches “no such compound”.");
       await search.fill("");
       await page.getByTestId("filter-low").click();
       expect(await row.count()).toBeGreaterThan(0);
       // Every row shown is low, read in one pass (the local database keeps every run's items, hundreds of them).
-      await expect.poll(() => row.evaluateAll((rows) => rows.filter((r) => r.getAttribute("data-low") !== "true").length)).toBe(0);
+      await expect
+        .poll(() => row.evaluateAll((rows) => rows.filter((r) => !r.getAttribute("aria-label")?.endsWith(", low")).length))
+        .toBe(0);
       await search.fill(item.name);
       await expect(row).toHaveCount(1);
 
@@ -367,8 +369,8 @@ test.describe("Stock", () => {
       await expect(row).toHaveCount(0);
       await page.getByTestId("filter-all").click();
       await expect(row).toHaveCount(1);
-      await expect(row).not.toHaveAttribute("data-low");
-      await expect(page.getByRole("region", { name: "All items" })).toContainText(item.name);
+      await expect(row).not.toHaveAccessibleName(/, low$/);
+      await expect(page.getByTestId("stock-rack").filter({ hasText: item.name })).toContainText(item.name);
       await row.click();
       await expect(sheet.getByLabel("Reorder at")).toHaveValue("5");
       await expect(sheet.getByTestId("threshold-changed")).toContainText(`Set by ${ADMIN.name}`);
@@ -379,31 +381,20 @@ test.describe("Stock", () => {
     });
   }
 
-  test("laptop: D4's table sorts, tags low items and opens the reorder level", async ({ page }) => {
+  test("laptop: stock groups mark low strengths and open the reorder level", async ({ page }) => {
     const item = await newItem(7);
     await page.setViewportSize(LAPTOP);
     await signInAdmin(page);
     await page.goto(`${APP_ORIGIN}/admin/inventory?filter=low`);
     await expect(h1(page)).toHaveText("Stock");
     await expect(page.getByRole("button", { name: /^Low \d+$/ })).toHaveAttribute("aria-pressed", "true");
-    const table = page.getByTestId("stock-table");
-    await expect(table.locator("th")).toHaveText(["Item", "On hand", "Value at cost", "Avg cost", "Sold 30 d"]);
-    await expect(table.locator("th").first()).toHaveAttribute("aria-sort", "ascending");
     await shot(page, "stock-laptop");
-
-    await (await hydrated(page.getByRole("searchbox", { name: "Search stock" }))).fill(item.name);
-    const row = table.getByTestId("stock-table-row");
+    await (await hydrated(page.getByLabel("Search stock"))).fill(item.name);
+    const row = page.getByTestId("stock-row");
     await expect(row).toHaveCount(1);
-    await expect(row).toHaveText(`${item.name} 10 mg7Low$35.00$5.000`);
-    await expect(row.getByRole("meter")).toHaveAttribute("aria-label", `${item.label} on hand`);
-
-    const onHand = table.getByRole("button", { name: "On hand" });
-    await onHand.click();
-    await expect(table.locator("th").nth(1)).toHaveAttribute("aria-sort", "descending");
-    await onHand.click();
-    await expect(table.locator("th").nth(1)).toHaveAttribute("aria-sort", "ascending");
-
-    await row.getByRole("button", { name: `${item.name} 10 mg` }).click();
+    await expect(row).toHaveAccessibleName(item.label + ", 7 vials, low");
+    await expect(row).toContainText("Low · reorder at 10");
+    await row.click();
     const sheet = page.getByRole("dialog", { name: item.label });
     await sheet.getByLabel("Reorder at").fill("3");
     await sheet.getByLabel("Reorder at").press("Enter");
@@ -411,7 +402,7 @@ test.describe("Stock", () => {
     // Low only: the item left the list.
     await expect(row).toHaveCount(0);
     await page.getByRole("button", { name: /^All \d+$/ }).click();
-    await expect(row).toHaveText(`${item.name} 10 mg7$35.00$5.000`);
+    await expect(row).toHaveText("10 mg7$35.00");
   });
 });
 
@@ -439,8 +430,15 @@ async function loseNextSave(page: Page) {
 
 /** Owen sets `threshold` over `expected`, as another admin would. */
 async function otherAdminSets(itemId: string, expected: number, threshold: number) {
-  const { error } = await (await signedInClient(SECOND.email))
-    .rpc("set_business_stock_threshold", { p_request_key: randomUUID(), p_stock_item_id: itemId, p_expected: expected, p_threshold: threshold })
+  const { error } = await (
+    await signedInClient(SECOND.email)
+  )
+    .rpc("set_business_stock_threshold", {
+      p_request_key: randomUUID(),
+      p_stock_item_id: itemId,
+      p_expected: expected,
+      p_threshold: threshold,
+    })
     .single();
   expect(error).toBeNull();
 }
@@ -461,9 +459,8 @@ for (const [device, viewport] of [
     await page.setViewportSize(viewport);
     await signInAdmin(page);
     await page.goto(`${APP_ORIGIN}/admin/inventory`);
-    await (await hydrated(page.getByRole("searchbox", { name: "Search stock" }))).fill(item.name);
-    const row =
-      device === "phone" ? page.getByTestId("stock-row") : page.getByTestId("stock-table-row").getByRole("button", { name: `${item.name} 10 mg` });
+    await (await hydrated(page.getByLabel("Search stock"))).fill(item.name);
+    const row = page.getByTestId("stock-row");
     await expect(row).toHaveCount(1);
     const sheet = page.getByRole("dialog", { name: item.label });
 
@@ -509,8 +506,8 @@ test("Stock: a Retry after a saved change lost its answer replays it, and never 
   await page.setViewportSize(LAPTOP);
   await signInAdmin(page);
   await page.goto(`${APP_ORIGIN}/admin/inventory`);
-  await (await hydrated(page.getByRole("searchbox", { name: "Search stock" }))).fill(item.name);
-  await page.getByTestId("stock-table-row").getByRole("button", { name: `${item.name} 10 mg` }).click();
+  await (await hydrated(page.getByLabel("Search stock"))).fill(item.name);
+  await page.getByRole("button", { name: item.name + " · 10 mg" }).click();
   const sheet = page.getByRole("dialog", { name: item.label });
 
   // The first save reaches the server and is saved, but its answer never arrives.
@@ -541,7 +538,7 @@ test("Stock: a Retry after a saved change lost its answer replays it, and never 
       await page.keyboard.press("Escape");
       await expect(sheet).toBeHidden();
     }
-    await page.getByTestId("stock-table-row").getByRole("button", { name: `${item.name} 10 mg` }).click();
+    await page.getByRole("button", { name: item.name + " · 10 mg" }).click();
     await expect(sheet.getByLabel("Reorder at")).toHaveValue("8", { timeout: 1_000 });
   }).toPass({ timeout: 15_000 });
   await expect(sheet.getByTestId("threshold-changed")).toContainText(`Set by ${SECOND.name}`);
@@ -553,8 +550,8 @@ test("Stock: a late Retry for one item never closes another item's sheet or disc
   await page.setViewportSize(LAPTOP);
   await signInAdmin(page);
   await page.goto(`${APP_ORIGIN}/admin/inventory`);
-  await hydrated(page.getByRole("searchbox", { name: "Search stock" }));
-  const rowOf = (item: { name: string }) => page.getByTestId("stock-table-row").getByRole("button", { name: `${item.name} 10 mg` });
+  await hydrated(page.getByLabel("Search stock"));
+  const rowOf = (item: { name: string }) => page.getByRole("button", { name: item.name + " · 10 mg" });
 
   // A's save is saved, but its answer never arrives.
   await loseNextSave(page);
@@ -594,8 +591,8 @@ test("Stock: after an unsure save, a reopened sheet's Save never overwrites a ne
   await page.setViewportSize(LAPTOP);
   await signInAdmin(page);
   await page.goto(`${APP_ORIGIN}/admin/inventory`);
-  await (await hydrated(page.getByRole("searchbox", { name: "Search stock" }))).fill(item.name);
-  const row = page.getByTestId("stock-table-row").getByRole("button", { name: `${item.name} 10 mg` });
+  await (await hydrated(page.getByLabel("Search stock"))).fill(item.name);
+  const row = page.getByRole("button", { name: item.name + " · 10 mg" });
   const sheet = page.getByRole("dialog", { name: item.label });
 
   // 5 over the 10 shown: saved, but the answer never arrives.
@@ -635,8 +632,8 @@ test("Stock: a late Retry never closes or changes a sheet opened later for the s
   await page.setViewportSize(LAPTOP);
   await signInAdmin(page);
   await page.goto(`${APP_ORIGIN}/admin/inventory`);
-  await (await hydrated(page.getByRole("searchbox", { name: "Search stock" }))).fill(item.name);
-  const row = page.getByTestId("stock-table-row").getByRole("button", { name: `${item.name} 10 mg` });
+  await (await hydrated(page.getByLabel("Search stock"))).fill(item.name);
+  const row = page.getByRole("button", { name: item.name + " · 10 mg" });
   const sheet = page.getByRole("dialog", { name: item.label });
 
   // 5 over the 10 shown: saved, but the answer never arrives.
@@ -683,30 +680,33 @@ test("a period with only a free sample: sold, no revenue, the loss in missed wit
   const phone = page.getByTestId("period-phone");
   const now = phone.getByTestId("now");
   await expect(now).toContainText("1 vial sold");
-  await expect(now).toContainText("− $5.00CAD");
+  await expect(now).toContainText("− $5.00");
   await expect(phone.getByTestId("margin")).toHaveText("— of revenue");
   await expect(phone.getByTestId("now-rows")).toHaveText("Revenue$0.00Cost of stock sold− $5.00Gross profit− $5.00");
   await expect(phone.getByTestId("best-day")).toHaveText("no revenue");
   await expect(phone.getByTestId("tile-sold")).toContainText("avg $0.00 each");
   await expect(page.getByText("No sales in this period")).toHaveCount(0);
   const [loss, plain] = await Promise.all([
-    now.locator('[data-negative="true"]').first().evaluate((el) => getComputedStyle(el).color),
+    now
+      .locator('[data-negative="true"]')
+      .first()
+      .evaluate((el) => getComputedStyle(el).color),
     now.evaluate((el) => getComputedStyle(el).color),
   ]);
   expect(loss).not.toBe(plain);
 
   await page.setViewportSize(LAPTOP);
-  const laptop = page.getByTestId("period-laptop");
-  await expect(laptop.getByTestId("margin-laptop")).toHaveText("— of revenue · 1 vial sold");
-  await expect(laptop.getByRole("region", { name: "Gross profit" })).toContainText("no revenue");
-  await expect(laptop.getByRole("region", { name: "Gross profit" })).toContainText("Revenue$0.00Cost of stock$5.00Gross profit− $5.00");
+  await expect(phone.getByTestId("margin")).toHaveText("— of revenue");
+  await expect(now).toContainText("1 vial sold");
+  await expect(phone.getByTestId("best-day")).toHaveText("no revenue");
+  await expect(phone.getByTestId("now-rows")).toHaveText("Revenue$0.00Cost of stock sold− $5.00Gross profit− $5.00");
 });
 
 /**
  * Every visible tile and Now-block figure (data-testid "figure-…", set by the
  * screen on the amount itself, with or without Fit): its rendered text, and
  * whether the text as drawn (a Range over it, so clipping or overflow can't
- * hide it) lies inside its box (the nearest data-figure-box: the tile, the
+ * hide it) lies inside its box (the nearest displayed tile, the
  * Now block's cell or row) within the box's padding.
  */
 const readFigures = (page: Page) =>
@@ -714,7 +714,7 @@ const readFigures = (page: Page) =>
     const out: Record<string, { text: string; inside: boolean; detail: string }> = {};
     for (const el of document.querySelectorAll<HTMLElement>('[data-testid^="figure-"]')) {
       if (!el.checkVisibility()) continue;
-      const box = el.closest<HTMLElement>("[data-figure-box]");
+      const box = el.closest<HTMLElement>(".bg,.bro,.zr");
       const range = document.createRange();
       range.selectNodeContents(el);
       const text = range.getBoundingClientRect();
@@ -755,7 +755,9 @@ async function heldNow(today: string) {
 
 /** A period's totals (the same RPC as the page). */
 async function summaryOf(from: string, to: string) {
-  const { data, error } = await (await signedInClient(ADMIN.email))
+  const { data, error } = await (
+    await signedInClient(ADMIN.email)
+  )
     .rpc("admin_business_sales_summary", { p_from: from, p_to: to })
     .single();
   if (error) throw error;
@@ -764,26 +766,16 @@ async function summaryOf(from: string, to: string) {
 
 /** The figures of a period view: the Now block (phone rows show the cost as a deduction) and the tiles. */
 function periodFigures(
-  laptop: boolean,
   t: { revenue: string; cost: string; gross_profit: string; vials: number },
   held: { value: string; low: string },
 ): Record<string, string> {
   const shared = {
     "figure-gross-profit": money(t.gross_profit),
-    "figure-gross-profit-unit": "CAD",
     "figure-now-revenue": money(t.revenue),
     "figure-now-profit": money(t.gross_profit),
     "figure-stock-value": held.value,
   };
-  return laptop
-    ? {
-        ...shared,
-        "figure-now-cost": money(t.cost),
-        "figure-revenue": money(t.revenue),
-        "figure-cost": money(t.cost),
-        "figure-low-stock": held.low,
-      }
-    : { ...shared, "figure-now-cost": money(`-${t.cost}`), "figure-vials-sold": t.vials.toLocaleString("en-CA") };
+  return { ...shared, "figure-now-cost": money(`-${t.cost}`), "figure-vials-sold": t.vials.toLocaleString("en-CA") };
 }
 
 test("7-figure amounts: every tile and Now-block figure shows its exact amount inside its box, on a phone and a laptop", async ({
@@ -809,36 +801,38 @@ test("7-figure amounts: every tile and Now-block figure shows its exact amount i
   // Those two days' figures, exactly (every vial cost $15).
   const lossDay = { revenue: "0.00", cost: "1050000.00", gross_profit: "-1050000.00", vials: 70_000 };
   const gainDay = { revenue: "1600000.00", cost: "300000.00", gross_profit: "1300000.00", vials: 20_000 };
-  expect(periodFigures(false, lossDay, { value: "", low: "" })).toMatchObject({
+  expect(periodFigures(lossDay, { value: "", low: "" })).toMatchObject({
     "figure-gross-profit": "− $1,050,000.00",
     "figure-now-cost": "− $1,050,000.00",
     "figure-vials-sold": "70,000",
   });
 
-  const views: { query: string; expected: (laptop: boolean) => Promise<Record<string, string>> }[] = [
-    { query: `?from=${loss}&to=${loss}`, expected: async (laptop) => periodFigures(laptop, lossDay, await heldNow(today)) },
-    { query: `?from=${gain}&to=${gain}`, expected: async (laptop) => periodFigures(laptop, gainDay, await heldNow(today)) },
+  const views: { query: string; expected: () => Promise<Record<string, string>> }[] = [
+    { query: `?from=${loss}&to=${loss}`, expected: async () => periodFigures(lossDay, await heldNow(today)) },
+    { query: `?from=${gain}&to=${gain}`, expected: async () => periodFigures(gainDay, await heldNow(today)) },
     // This month and 12 months are shared with the other tests: the same reads as the page, just after it.
     {
       query: "",
-      expected: async (laptop) => periodFigures(laptop, await summaryOf(monthStart(today), today), await heldNow(today)),
+      expected: async () => periodFigures(await summaryOf(monthStart(today), today), await heldNow(today)),
     },
     {
       query: "?range=12m",
-      expected: async (laptop) => {
-        const { data: months, error } = await (await signedInClient(ADMIN.email)).rpc("admin_business_months", {
+      expected: async () => {
+        const { data: months, error } = await (
+          await signedInClient(ADMIN.email)
+        ).rpc("admin_business_months", {
           p_from: monthStart(today, -11),
           p_to: today,
         });
         if (error) throw error;
-        const sum = (pick: (m: NonNullable<typeof months>[number]) => string) => money(months.reduce((n, m) => n.plus(pick(m)), new Decimal(0)).toFixed(2));
+        const sum = (pick: (m: NonNullable<typeof months>[number]) => string) =>
+          money(months.reduce((n, m) => n.plus(pick(m)), new Decimal(0)).toFixed(2));
         const current = money((await summaryOf(monthStart(today), today)).gross_profit);
         return {
           "figure-month-gross-profit": current,
-          "figure-month-gross-profit-unit": "CAD",
           "figure-12m-gross-profit": sum((m) => m.gross_profit),
           "figure-12m-purchases": sum((m) => m.purchases),
-          ...(laptop ? { "figure-12m-revenue": sum((m) => m.revenue) } : {}),
+          "figure-12m-revenue": sum((m) => m.revenue),
         };
       },
     },
@@ -851,24 +845,24 @@ test("7-figure amounts: every tile and Now-block figure shows its exact amount i
       // Other tests record sales and stock meanwhile: read the page, then the database, until they agree.
       await expect(async () => {
         await page.goto(`${APP_ORIGIN}/admin/business${view.query}`);
-        const layout = `${view.query === "?range=12m" ? "twelve" : "period"}-${size === LAPTOP ? "laptop" : "phone"}`;
+        const layout = `${view.query === "?range=12m" ? "twelve" : "period"}-phone`;
         await expect(page.getByTestId(layout)).toBeVisible();
         const shown = await readFigures(page);
-        const expected = await view.expected(size === LAPTOP);
-        expect(
-          Object.fromEntries(Object.entries(shown).map(([id, figure]) => [id, figure.text])),
-          where,
-        ).toEqual(expected);
+        const expected = await view.expected();
+        expect(Object.fromEntries(Object.entries(shown).map(([id, figure]) => [id, figure.text])), where).toEqual(expected);
       }).toPass({ timeout: 45_000 });
       // Drawn inside its tile or cell, never past it (nor clipped by it).
       const outside = Object.entries(await readFigures(page)).filter(([, figure]) => !figure.inside);
-      expect(outside.map(([id, figure]) => `${id} "${figure.text}": ${figure.detail}`), where).toEqual([]);
+      expect(
+        outside.map(([id, figure]) => `${id} "${figure.text}": ${figure.detail}`),
+        where,
+      ).toEqual([]);
     }
   }
   expect(Object.values(await readFigures(page)).some((figure) => /^\$\d{1,3}(,\d{3}){2,}\.\d{2}$/.test(figure.text))).toBe(true);
 
   await page.goto(`${APP_ORIGIN}/admin/business`);
-  await expect(page.getByTestId("period-laptop")).toBeVisible();
+  await expect(page.getByTestId("period-phone")).toBeVisible();
   await shot(page, "overview-laptop-fixed");
   await page.setViewportSize(PHONE);
   await page.goto(`${APP_ORIGIN}/admin/business?from=${loss}&to=${loss}`);
@@ -876,12 +870,16 @@ test("7-figure amounts: every tile and Now-block figure shows its exact amount i
   await shot(page, "business-7-figures-phone");
 });
 
-test("the A6 states in light and dark: empty, loading, and couldn't load (recording paused)", async ({ page }) => {
+test("Stock states remain dark even with a light device preference: empty, loading, and failed", async ({ page }) => {
   await page.setViewportSize(LAPTOP);
   await signInAdmin(page);
   await page.goto(`${APP_ORIGIN}/admin/design`);
-  for (const pane of ["Light", "Dark"]) {
-    const states = page.getByRole("region", { name: pane }).getByTestId("gallery-stock-states");
+  const states = page.getByTestId("gallery-stock-states");
+  await expect(states).toHaveCount(1);
+  const colors = [];
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await page.reload();
     await expect(states).toContainText("No stock recorded yet");
     await expect(states.getByRole("button", { name: "Record a purchase" })).toBeVisible();
     await expect(states.getByTestId("stock-skeleton").locator("> div")).toHaveCount(5);
@@ -892,13 +890,9 @@ test("the A6 states in light and dark: empty, loading, and couldn't load (record
     await expect(failed.getByRole("button")).toHaveText("Try again");
     await (await hydrated(failed.getByRole("button", { name: "Try again" }))).click();
     await expect(states.getByTestId("gallery-retried")).toHaveText("Try again pressed 1 time");
+    colors.push(await failed.evaluate((el) => getComputedStyle(el).backgroundColor));
   }
-  const tints = await page
-    .getByTestId("gallery-stock-states")
-    .getByRole("alert")
-    .evaluateAll((els) => els.map((el) => getComputedStyle(el).backgroundColor));
-  expect(tints).toHaveLength(2);
-  expect(tints[0]).not.toBe(tints[1]);
+  expect(colors[0]).toEqual(colors[1]);
   await saveShot(page.getByTestId("gallery-stock-states").first(), "v5-states");
 });
 
@@ -907,9 +901,17 @@ test("a researcher can't reach Business, Stock or the export", async ({ page }) 
   await signInAs(page, APP_ORIGIN, RESEARCHER.email);
   await expect(page).toHaveURL(`${APP_ORIGIN}/app/today`);
   const nav = page.getByRole("navigation", { name: "Main" });
+  await (await hydrated(nav.getByRole("button", { name: "More" }))).click();
+  await expect(nav.getByRole("link", { name: "Business" })).toHaveCount(0);
   await expect(nav.getByRole("link", { name: "Overview" })).toHaveCount(0);
   await expect(nav.getByRole("link", { name: "Stock" })).toHaveCount(0);
-  for (const path of ["/admin/business", "/admin/business?range=12m", "/admin/business?from=2026-09-01&to=2026-09-02", "/admin/inventory", "/admin/inventory?filter=low"]) {
+  for (const path of [
+    "/admin/business",
+    "/admin/business?range=12m",
+    "/admin/business?from=2026-09-01&to=2026-09-02",
+    "/admin/inventory",
+    "/admin/inventory?filter=low",
+  ]) {
     await page.goto(`${APP_ORIGIN}${path}`);
     await expect(page, path).toHaveURL(`${APP_ORIGIN}/app/today`);
   }

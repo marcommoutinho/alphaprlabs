@@ -89,6 +89,16 @@ function computePlanOccurrences(revisions: readonly CycleRevision[], confirmatio
       else byPlan.set(plan.planId, takeOver(soFar, fresh, seamOf(plan.effectiveFrom, revision.timeZone)));
     }
   });
+  // Like cycle_plan_occurrences, apply this after the revision seams.
+  // Settled doses on the cutoff day are part of history.
+  const latest = revisions.at(-1);
+  const stop = latest?.pausedOn ?? latest?.endedOn;
+  if (stop && latest) {
+    const cutoff = seamOf(stop, latest.timeZone);
+    for (const [id, slots] of byPlan) {
+      byPlan.set(id, slots.filter((o) => o.actualAt || o.skipped || before(o, cutoff)));
+    }
+  }
   return byPlan;
 }
 
@@ -112,14 +122,15 @@ export function cycleOccurrences(
 }
 
 /** R2/R4 status (the prototype's cycleStatus). */
-export type CycleStatus = "Upcoming" | "Active" | "In break" | "Ended";
+export type CycleStatus = "Upcoming" | "Active" | "In break" | "Paused" | "Ended";
 
 /** The first and last local dates of a revision's phases. */
-export function cycleSpan(revision: Pick<CycleRevision, "plans">): { start: LocalDate; end: LocalDate } {
+export function cycleSpan(revision: Pick<CycleRevision, "plans" | "endedOn">): { start: LocalDate; end: LocalDate } {
   const phases = revision.plans.flatMap((plan) => plan.phases);
   const starts = phases.map((phase) => phase.start).sort();
   const ends = phases.map((phase) => phase.end).sort();
-  return { start: starts[0], end: ends[ends.length - 1] };
+  const end = revision.endedOn ?? ends[ends.length - 1];
+  return { start: starts[0] > end ? end : starts[0], end };
 }
 
 /**
@@ -127,7 +138,9 @@ export function cycleSpan(revision: Pick<CycleRevision, "plans">): { start: Loca
  * otherwise Active when an active phase covers today and In break when not;
  * "today" in the revision's time zone.
  */
-export function cycleStatus(revision: Pick<CycleRevision, "plans" | "timeZone">, now: InstantInput): CycleStatus {
+export function cycleStatus(revision: Pick<CycleRevision, "plans" | "timeZone" | "endedOn" | "pausedOn">, now: InstantInput): CycleStatus {
+  if (revision.endedOn) return "Ended";
+  if (revision.pausedOn) return "Paused";
   const today = localDateOf(toInstant(now), revision.timeZone);
   const { start, end } = cycleSpan(revision);
   if (today < start) return "Upcoming";
@@ -163,6 +176,10 @@ export type PlanPhasesDuring = { planId: string; peptideId: string; parts: Phase
 export function phasesDuring(revisions: readonly CycleRevision[], day: LocalDate, timeZone: string): PlanPhasesDuring[] {
   const dayStart = seamOf(day, timeZone);
   const dayEnd = seamOf(Temporal.PlainDate.from(day).add({ days: 1 }).toString(), timeZone);
+  const latest = revisions.at(-1);
+  const stop = latest?.pausedOn ?? latest?.endedOn;
+  const cutoff = latest && stop ? seamOf(stop, latest.timeZone) : null;
+  if (cutoff && Temporal.Instant.compare(dayStart, cutoff) >= 0) return [];
   type Span = { from: Temporal.Instant | null; timeZone: string; plan: StoredPlan };
   const spans = new Map<string, Span[]>();
   const removedAt = new Map<string, Temporal.Instant>();
@@ -196,6 +213,7 @@ export function phasesDuring(revisions: readonly CycleRevision[], day: LocalDate
       const removed = removedAt.get(planId) ?? null;
       const from = span.from ? later(dayStart, span.from) : dayStart;
       let to = next ? earlier(dayEnd, next) : dayEnd;
+      if (cutoff) to = earlier(to, cutoff);
       if (removed) to = earlier(to, removed);
       if (Temporal.Instant.compare(from, to) >= 0) return;
       const first = localDateOf(from, span.timeZone);

@@ -46,6 +46,28 @@ const failed = (): CycleActionResult => ({ toast: SAVE_FAILED_MESSAGE });
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** The database applies the state change under the same lock as a dose log. */
+export async function cycleStateAction(
+  cycleId: string,
+  version: number,
+  action: "pause" | "resume" | "end",
+): Promise<CycleActionResult> {
+  const person = await currentResearcher();
+  if (!person) redirect(signInUrl({ next: "/app/cycles" }));
+  if (typeof cycleId !== "string" || !UUID.test(cycleId) || !Number.isSafeInteger(version) || version < 1 ||
+      !["pause", "resume", "end"].includes(action)) return failed();
+  try {
+    const db = await createClient();
+    const { data, error } = await db.rpc("set_cycle_state", { p_cycle_id: cycleId, p_version: version, p_action: action });
+    if (error) return ["AP010", "22023"].includes(error.code) ? { toast: CYCLE_CHANGED } : failed();
+    if (!data) return { toast: CYCLE_GONE };
+  } catch {
+    return failed();
+  }
+  revalidatePath("/app", "layout");
+  return { saved: true, cycleId };
+}
+
 /**
  * Each peptide's mix entry as sent (R4b): at most one per peptide of the
  * cycle; `set` checked with the saved-mixture rules (a complete setup, a new
@@ -166,7 +188,8 @@ export async function saveCycleAction(input: unknown): Promise<CycleActionResult
     }
     // Only the owner edits; a support share reads but never writes.
     if (!current || current.ownerId !== person.id) return { toast: CYCLE_GONE };
-    if (current.version !== cycle.version) return { errors: [CYCLE_CHANGED] };
+    const latest = current.revisions.at(-1);
+    if (current.version !== cycle.version || latest?.pausedOn || latest?.endedOn) return { errors: [CYCLE_CHANGED] };
     // Recorded doses and skips: none is ever replaced (save_cycle re-checks with them too).
     const revision = reviseCycle(current.revisions, cycle, new Date(), confirmations);
     if (!revision.ok) return { errors: revision.issues.map((issue) => editIssueMessage(issue, nameOf)) };

@@ -9,7 +9,17 @@ import { StockItemView } from "@/components/admin/inventory-views";
 import { StockScreen } from "@/components/business/stock-screen";
 
 vi.mock("@/app/(private)/admin/inventory/actions", () => ({ setStockThresholdAction: async () => ({}) }));
-import { accountMatches, allocationSummary, buyerLabel, businessToday, lotNote, NO_PURCHASES, NO_SALES, profitTone, vials } from "@/lib/inventory/screens";
+import {
+  accountMatches,
+  allocationSummary,
+  buyerLabel,
+  businessToday,
+  lotNote,
+  NO_PURCHASES,
+  NO_SALES,
+  profitTone,
+  vials,
+} from "@/lib/inventory/screens";
 import type { StockItemDetail, StockItemSummary } from "@/lib/inventory/service";
 
 describe("screen helpers", () => {
@@ -18,9 +28,12 @@ describe("screen helpers", () => {
     expect(vials(12)).toBe("12 vials");
     expect(lotNote({ quantity: 10, allocated: 0 })).toBe("None allocated yet");
     expect(lotNote({ quantity: 10, allocated: 2 })).toBe("2 of 10 allocated to sales · cost locked");
-    expect(allocationSummary([{ quantity: 10, unitCost: "20.00" }, { quantity: 2, unitCost: "25.00" }])).toBe(
-      "10 × CAD 20.00 + 2 × CAD 25.00",
-    );
+    expect(
+      allocationSummary([
+        { quantity: 10, unitCost: "20.00" },
+        { quantity: 2, unitCost: "25.00" },
+      ]),
+    ).toBe("10 × CAD 20.00 + 2 × CAD 25.00");
     expect(buyerLabel({ buyerType: "account", buyerName: "Jordan Reyes" })).toBe("Jordan Reyes (account)");
     expect(buyerLabel({ buyerType: "outside", buyerName: "K. Osei" })).toBe("K. Osei (outside)");
     expect(profitTone("-0.01")).toBe("negative");
@@ -62,7 +75,10 @@ const ITEM: StockItemSummary = {
 describe("designed empty states, rendered", () => {
   it("A6a Stock with no stock items: 0 vials, the designed words, and Record a purchase as the only action", () => {
     const page = html(createElement(StockScreen, { items: [], initialFilter: "all" }));
-    const text = page.replace(/<[^>]+>/g, " ").replaceAll("&#x27;", "'").replace(/\s+/g, " ");
+    const text = page
+      .replace(/<[^>]+>/g, " ")
+      .replaceAll("&#x27;", "'")
+      .replace(/\s+/g, " ");
     expect(text).toContain("0 vials");
     expect(text).toContain("No stock recorded yet");
     expect(text).toContain("Record a purchase to add the first peptide and vial strength. Sales can be recorded once there's stock.");
@@ -74,7 +90,12 @@ describe("designed empty states, rendered", () => {
 
   it("A4 Stock item with no purchases and no sales; Record sale is disabled at 0 on hand", () => {
     const detail: StockItemDetail = { item: ITEM, lots: [], sales: [], salesTruncated: false };
-    const page = html(createElement(StockItemView, { detail }));
+    const page = html(
+      createElement(StockItemView, {
+        detail,
+        level: { ...detail.item, threshold: 10, thresholdChangedAt: null, thresholdChangedBy: null, valueAtCost: "0.00", sold30d: 0 },
+      }),
+    );
     expect(page).toContain(NO_PURCHASES);
     expect(page).toContain(NO_SALES);
     expect(page).toMatch(/<button[^>]*disabled=""[^>]*>Record sale<\/button>/);

@@ -577,19 +577,31 @@ describe("dose reminders", () => {
     expect((await jobsOf(offPhone.subscriptionId)).map((j) => [j.kind, j.status, j.result])).toEqual([["due", "suppressed", "device off"]]);
   });
 
-  it("follows the phone's clock across a daylight-saving change", async () => {
+  it("suppresses a queued reminder as soon as its cycle is paused", async () => {
+    const me = await quietResearcher("paused");
+    const phone = await device(me);
+    const id = await createCycle(me.db, { plans: [plan(peptideA, [weekdays(day(-1), day(1), EVERY_DAY, "0.4", "08:05")])] });
+    const due = at(day(0), "08:05");
+    await run(later(due, -1));
+    await ok(me.db.rpc("set_cycle_state", { p_cycle_id: id, p_version: 1, p_action: "pause" }), "pause");
+    await run(due);
+    await run(later(due, 60));
+    expect(sentTo(phone.endpoint)).toEqual([]);
+    expect((await jobsOf(phone.subscriptionId)).map((job) => [job.kind, job.status])).toEqual([["due", "suppressed"]]);
+  });
+
+  it.each(["2027-03-14", "2027-11-07"])("follows the phone's clock across a daylight-saving change on %s", async (changeDay) => {
     const me = await quietResearcher("dst");
     const phone = await device(me);
-    // The next change of clocks in Toronto, and a dose every day at 08:05 around it.
-    const change = Temporal.Now.zonedDateTimeISO(TORONTO).getTimeZoneTransition("next")!;
-    const changeDay = change.toPlainDate().toString();
+    // Both changes of clocks in Toronto, with a dose every day at 08:05.
     const before = Temporal.PlainDate.from(changeDay).subtract({ days: 1 }).toString();
     await createCycle(me.db, { plans: [plan(peptideA, [weekdays(before, changeDay, EVERY_DAY, "0.4", "08:05")])] });
     const [first, second] = [at(before, "08:05"), at(changeDay, "08:05")];
     // 08:05 on both days, an hour apart in UTC terms from the day before plus 24 hours.
     expect(Math.abs(second.getTime() - first.getTime() - 24 * 60 * MINUTE)).toBe(60 * MINUTE);
     await run(first);
-    await run(later(first, 24 * 60)); // same UTC time the next day: not 08:05 there any more
+    // Check an hour before local 08:05. A fixed 24h would hit the follow-up in spring.
+    await run(later(second, -60));
     expect(sentTo(phone.endpoint)).toHaveLength(1);
     await run(second);
     const all = sentTo(phone.endpoint);

@@ -11,7 +11,7 @@ type NavCounts = { counts: Readonly<Record<string, NavCount>>; set: (key: string
 const NavCountsContext = createContext<NavCounts>({ counts: {}, set: () => {} });
 
 /**
- * The sidebar's right-aligned counters (§7.14), set by the screens that load
+ * The dock counters, set by the screens that load
  * those numbers (V1: Today's overdue doses). A counter keeps its last value
  * while the person moves to other screens, until that screen loads again.
  */
@@ -33,7 +33,7 @@ export function useNavCounts(): Readonly<Record<string, NavCount>> {
   return useContext(NavCountsContext).counts;
 }
 
-/** Shows `count` beside the sidebar item `key` (null: none). */
+/** Shows `count` beside the navigation item `key` (null: none). */
 export function useNavCount(key: string, count: NavCount | null) {
   const { set } = useContext(NavCountsContext);
   const text = count?.text ?? null;

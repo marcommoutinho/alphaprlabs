@@ -1,7 +1,6 @@
 "use client";
 
 import { Info } from "lucide-react";
-import Image from "next/image";
 import { unstable_rethrow, useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { isOnline } from "@/components/alpha/online";
@@ -9,21 +8,11 @@ import { useAlphaToast } from "@/components/alpha/toast";
 import { SAVE_FAILED_MESSAGE } from "@/lib/app/save";
 import { cn } from "@/lib/utils";
 
-// Design v3 joining and sign-in (R14–R16, and sign-in / recovery in the same
-// style): no tab bar; on a phone the screen is the page, with its action
-// pinned to the bottom; on a laptop a centred 480 px card on `paper`.
-
-/** The screen: full height on a phone, a centred card on a laptop. */
+/** Shared Signal layout for sign-in and onboarding. */
 export function AuthFrame({ step, children, className }: { step?: 1 | 2 | 3; children: React.ReactNode; className?: string }) {
   return (
-    <main className="flex min-h-dvh flex-col bg-paper text-ink laptop:items-center laptop:justify-center laptop:px-6 laptop:py-12">
-      <div
-        className={cn(
-          "flex w-full flex-1 flex-col pt-[env(safe-area-inset-top)]",
-          "laptop:max-w-[480px] laptop:flex-none laptop:rounded-[28px] laptop:border laptop:border-line laptop:bg-surface laptop:px-6 laptop:pt-2 laptop:pb-6 laptop:shadow-[0_24px_60px_rgba(0,0,0,.06)]",
-          className,
-        )}
-      >
+    <main className="signal-auth">
+      <div className={cn("flex w-full flex-1 flex-col", className)}>
         {step ? <AuthSteps step={step} /> : null}
         {children}
       </div>
@@ -40,11 +29,11 @@ export function AuthSteps({ step }: { step: 1 | 2 | 3 }) {
       aria-valuemax={3}
       aria-valuenow={step}
       aria-label={`Step ${step} of 3`}
-      className="mx-5 mt-3.5 grid grid-cols-3 gap-1 laptop:mx-0"
+      className="zdots"
       data-testid="auth-steps"
     >
       {[1, 2, 3].map((n) => (
-        <i key={n} className={cn("h-1 rounded-[2px]", n <= step ? "bg-ink" : "bg-line")} />
+        <i key={n} className={n <= step ? "on" : undefined} />
       ))}
     </div>
   );
@@ -65,11 +54,11 @@ export function AuthHeading({
   className?: string;
 }) {
   return (
-    <div className={cn("px-5 laptop:px-0", logo ? "pt-9" : "pt-7", className)}>
-      {logo ? <Image src="/logo.jpeg" alt="Alpha PR Labs" width={56} height={56} className="size-14 rounded-[14px]" preload /> : null}
-      {kicker ? <div className={cn("font-mono text-[13px] font-medium text-signal-ink", logo && "mt-7")}>{kicker}</div> : null}
-      <h1 className={cn("text-[34px] leading-[1.1] font-semibold tracking-[-0.03em] text-balance", kicker ? "mt-1.5" : logo && "mt-7")}>{title}</h1>
-      {lead ? <div className="mt-2.5 text-[15px] leading-[1.5] text-ink-2">{lead}</div> : null}
+    <div className={cn("auth-heading", logo && "zen", className)}>
+      {logo && <b className="zmk" role="img" aria-label="Alpha PR Labs">APR</b>}
+      {kicker && <div className="mb-2 text-[11px] font-semibold tracking-widest text-signal-ink uppercase">{kicker}</div>}
+      <h1 className="zh">{title}</h1>
+      {lead && <div className="zld">{lead}</div>}
     </div>
   );
 }
@@ -77,7 +66,7 @@ export function AuthHeading({
 /** The bottom action area: pinned to the foot of the phone screen, after the content on a laptop. */
 export function AuthActions({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
-    <div className={cn("mt-auto px-4 pt-6 pb-[calc(20px+env(safe-area-inset-bottom))] laptop:mt-8 laptop:px-0 laptop:pt-0 laptop:pb-0", className)}>
+    <div className={cn("auth-actions pt-5", className)}>
       {children}
     </div>
   );

@@ -64,6 +64,5 @@
   }
 }
 
-/* Phone below 760 px, laptop from 760 px (design v3 "Navigation"). */
-@custom-variant laptop (@media (width >= 760px));
-@custom-variant phone (@media (width < 760px));
+/* Signal uses one phone canvas at all viewport widths. */
+@custom-variant phone (&:where(.alpha *));

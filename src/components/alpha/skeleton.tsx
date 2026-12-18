@@ -40,3 +40,14 @@ export function SkeletonRegion({
     </div>
   );
 }
+
+/** The four loading blocks used across the Signal phone screens. */
+export function SignalLoading({ label }: { label: string }) {
+  return (
+    <main className="w-full px-5">
+      <SkeletonRegion label={label} className="signal-loading">
+        <i /><i /><i /><i />
+      </SkeletonRegion>
+    </main>
+  );
+}

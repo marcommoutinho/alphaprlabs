@@ -24,15 +24,6 @@ const KEY = /^[0-9a-f-]{36}:[0-9a-f-]{36}:[0-9-]{1,10}$/i;
 /** How far back R6 looks for the last value of a measurement ("Last: 81.7 kg · Mon Sep 21"). */
 const MEASUREMENT_LOOKBACK_DAYS = 90;
 
-/** "Jordan Reyes" → "JR". */
-const initialsOf = (name: string) =>
-  name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((word) => [...word][0]!.toUpperCase())
-    .join("") || "?";
-
 /**
  * R1 Today (design v3), for the signed-in researcher's own cycles only (a
  * granted admin reads other people's history in A8, never here).
@@ -125,7 +116,6 @@ export default async function TodayPage({ searchParams }: { searchParams: Search
       supplements={supplementsToday({ tracking: supplementTracking, routines, taken, now })}
       lowVials={supply.low}
       checkIn={checkIn}
-      initials={initialsOf(person.name)}
       defaultSyringe={defaultSyringe}
     />
   );

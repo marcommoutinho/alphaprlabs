@@ -63,10 +63,13 @@ let lots: Lot[] = [];
 let sales: Sale[] = [];
 let expected: Expected[] = [];
 
-/** A year from 2001 to 2019 with no sales, purchases or rates from its November before through its December. */
+/** A complete past year with no sales, purchases or rates from its November before through its December. */
 function emptyYear(): number {
   const random = mulberry32(Number.parseInt(randomBytes(4).toString("hex"), 16));
   const years = Array.from({ length: 19 }, (_, index) => 2001 + index).sort(() => random() - 0.5);
+  // Long-lived local stacks can have fixtures in every original window.
+  // Never use a window with existing records, or the current year.
+  for (let y = 2020; y < new Date().getUTCFullYear(); y++) years.push(y);
   for (const year of years) {
     const out = psql(`
       select 'n', (select count(*) from public.business_sales where sold_on between '${year - 1}-11-01' and '${year}-12-31')
@@ -75,7 +78,7 @@ function emptyYear(): number {
     `);
     if (out.n === "0") return year;
   }
-  throw new Error("No empty year left from 2001 to 2019: reset the local database (supabase db reset).");
+  throw new Error("No empty past year left: reset the local database (supabase db reset).");
 }
 
 const cadOf = (usd: string, rate: string) => new Decimal(usd).times(rate).toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toFixed(2);

@@ -22,12 +22,27 @@ import { watchVisible } from "../support/watch-visible";
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
 const heading = (page: Page) => page.getByRole("heading", { level: 1 });
-const tab = (page: Page, label: string) => page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: new RegExp(`^${label}( \\d+)?$`) });
+const tab = (page: Page, label: string) =>
+  page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: new RegExp(`^${label}( \\d+)?$`) });
+
+async function openLibrary(page: Page) {
+  const more = page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "More" });
+  await (await hydrated(more)).tap();
+  await expect(more).toHaveAttribute("aria-expanded", "true");
+  await tab(page, "Library").tap();
+}
+const schedule = (page: Page) => page.getByRole("region", { name: "Schedule", exact: true });
+const logAction = (page: Page) => schedule(page).getByRole("button", { name: /^Log / });
+const logged = (page: Page, name: string) =>
+  schedule(page)
+    .getByRole("button", { name: /, Logged,/ })
+    .filter({ hasText: name });
 
 async function signIn(page: Page, email: string) {
   await signInAs(page, APP_ORIGIN, email);
   await expect(page).toHaveURL(`${APP_ORIGIN}/app/today`);
   await expect(heading(page)).toHaveText("Today");
+  await page.addStyleTag({ content: "nextjs-portal {display:none !important}" });
 }
 
 /** Every page request (RSC) to `pathname` waits for release(): a server slow to answer a navigation. */
@@ -89,7 +104,7 @@ async function libraryThenToday(page: Page, label: string) {
   const name = `Back peptide ${label} ${Date.now().toString(36)}`;
   const id = await seedPeptide(name);
   await signIn(page, email);
-  await (await hydrated(tab(page, "Library"))).tap();
+  await openLibrary(page);
   await expect(heading(page)).toHaveText("Library");
   await expect(page.getByTestId("library-peptide").filter({ hasText: name })).toBeVisible();
   await (await hydrated(tab(page, "Today"))).tap();
@@ -162,8 +177,8 @@ test("a one-tap Taken shows at once, and is taken back when the save fails", asy
 
   // The save reaches the server, its answer is held: the tick shows before it.
   const held = await holdAction(page, "/app/today");
-  await (await hydrated(hero.getByRole("button", { name: "Taken", exact: true }))).tap();
-  await expect(hero.getByTestId("hero-taken")).toHaveText("Taken");
+  await (await hydrated(logAction(page))).tap();
+  await expect(logged(page, A)).toBeVisible();
   await expect(rowA).toHaveText(/^Taken \d{1,2}:\d\d [AP]M · Abdomen L$/);
   await expect(page.getByRole("status").filter({ hasText: `${A} · 400 mcg logged at ` })).toHaveCount(0);
   await expect.poll(() => held.counts.actions).toBe(1);
@@ -188,13 +203,13 @@ test("a one-tap Taken shows at once, and is taken back when the save fails", asy
       await route.abort("connectionreset");
     },
   );
-  await (await hydrated(hero.getByRole("button", { name: "Taken", exact: true }))).tap();
-  await expect(hero.getByTestId("hero-taken")).toBeVisible();
+  await (await hydrated(logAction(page))).tap();
+  await expect(logged(page, B!)).toBeVisible();
   await expect(rowB).toHaveText(/^Taken /);
   release();
   await expect(page.getByRole("alert").filter({ hasText: SAVE_FAILED_MESSAGE })).toBeVisible();
-  await expect(hero.getByTestId("hero-taken")).toHaveCount(0);
-  await expect(hero.getByRole("button", { name: "Taken", exact: true })).toBeEnabled();
+  await expect(logged(page, B!)).toHaveCount(0);
+  await expect(logAction(page)).toBeEnabled();
   await expect(rowB).toHaveText(before!);
 });
 
@@ -205,7 +220,7 @@ test("a tab visited a moment ago is asked for again: a peptide no longer offered
   await signIn(page, email);
   const peptide = page.getByTestId("library-peptide").filter({ hasText: name });
 
-  await (await hydrated(tab(page, "Library"))).tap();
+  await openLibrary(page);
   await expect(heading(page)).toHaveText("Library");
   await expect(peptide).toBeVisible();
   await (await hydrated(tab(page, "Today"))).tap();
@@ -217,7 +232,7 @@ test("a tab visited a moment ago is asked for again: a peptide no longer offered
   // machine steps back about 2 s now and then, and would then keep it for that long.
   await page.waitForTimeout(3_000);
   const library = page.waitForRequest((request) => new URL(request.url()).pathname === "/app/library" && Boolean(request.headers()["rsc"]));
-  await (await hydrated(tab(page, "Library"))).tap();
+  await openLibrary(page);
   await library;
   await expect(heading(page)).toHaveText("Library");
   await expect(page.getByTestId("library-peptide").first()).toBeVisible();
@@ -231,7 +246,7 @@ test("Back to the Library shows its placeholders until the server answers: a pep
   await signIn(page, email);
   const peptide = page.getByTestId("library-peptide").filter({ hasText: name });
 
-  await (await hydrated(tab(page, "Library"))).tap();
+  await openLibrary(page);
   await expect(heading(page)).toHaveText("Library");
   await expect(peptide).toBeVisible();
   await (await hydrated(tab(page, "Today"))).tap();
@@ -254,7 +269,9 @@ test("Back to the Library shows its placeholders until the server answers: a pep
   await expect(peptide).toHaveCount(0);
 });
 
-test("Back to the Library whose page never comes: the error with Try again, never the old list; Try again shows it fresh", async ({ page }) => {
+test("Back to the Library whose page never comes: the error with Try again, never the old list; Try again shows it fresh", async ({
+  page,
+}) => {
   test.setTimeout(60_000);
   const peptide = await libraryThenToday(page, "instant-back-stalled");
   const library = await stallPage(page, "/app/library");
@@ -321,7 +338,7 @@ test.describe("laptop", () => {
     // Another tab settles both first: A's dose today and B's from yesterday.
     const other = await context.newPage();
     await other.goto(`${APP_ORIGIN}/app/today`);
-    await (await hydrated(other.getByTestId("today-hero").getByRole("button", { name: "Taken", exact: true }))).click();
+    await (await hydrated(logAction(other))).click();
     await expect(other.getByRole("status").filter({ hasText: `${A} · 400 mcg logged at ` })).toBeVisible();
     await (await hydrated(other.getByTestId("today-overdue").filter({ hasText: B }).getByRole("button", { name: "Log" }))).click();
     const sheet = other.getByRole("dialog", { name: B });
@@ -331,20 +348,22 @@ test.describe("laptop", () => {
 
     // This page still shows both open. Taken on A, then Mark skipped on B at once: both refused, and no refreshed page arrives.
     const stall = await stallRefresh(page, "/app/today");
-    await (await hydrated(hero.getByRole("button", { name: "Taken", exact: true }))).click();
-    await overdueB.getByRole("button", { name: "Mark skipped" }).click();
+    await (await hydrated(logAction(page))).click();
+    await overdueB.getByRole("button", { name: /^Skip / }).click();
     await expect.poll(() => stall.actions).toBe(2);
 
     // Each wait gives up in turn; the toast names both doses and what the server said about each.
     const toast = page.locator('[data-slot="toast"]');
-    await expect(toast).toContainText(`${A}: ${DOSE_ALREADY_TAKEN} ${B}: ${DOSE_ALREADY_TAKEN} Couldn't load the latest version.`, { timeout: 45_000 });
+    await expect(toast).toContainText(`${A}: ${DOSE_ALREADY_TAKEN} ${B}: ${DOSE_ALREADY_TAKEN} Couldn't load the latest version.`, {
+      timeout: 45_000,
+    });
     await expect(toast.getByRole("button", { name: "Reload" })).toBeVisible();
     // Neither shows as taken or skipped here: the page is the one from before, as the toast says.
-    await expect(hero.getByTestId("hero-taken")).toHaveCount(0);
-    await expect(hero.getByRole("button", { name: "Taken", exact: true })).toBeEnabled();
+    await expect(logged(page, A)).toHaveCount(0);
+    await expect(logAction(page)).toBeEnabled();
     await expect(rowA).toHaveText(rowABefore!);
     await expect(overdueB).toBeVisible();
-    await expect(overdueB.getByRole("button", { name: "Mark skipped" })).toBeEnabled();
+    await expect(overdueB.getByRole("button", { name: /^Skip / })).toBeEnabled();
   });
 
   test("a refused dose that left Today says so in the toast, and the next refused dose's sheet still opens", async ({ context, page }) => {
@@ -370,8 +389,8 @@ test.describe("laptop", () => {
 
     // Mark skipped on B, then Taken on A: both refused. Their refreshed page comes once both answers are in.
     const stall = await stallRefresh(page, "/app/today");
-    await (await hydrated(overdueB.getByRole("button", { name: "Mark skipped" }))).click();
-    await (await hydrated(hero.getByRole("button", { name: "Taken", exact: true }))).click();
+    await (await hydrated(overdueB.getByRole("button", { name: /^Skip / }))).click();
+    await (await hydrated(logAction(page))).click();
     await expect.poll(() => stall.actions).toBe(2);
     stall.release();
 
@@ -392,7 +411,10 @@ test.describe("laptop", () => {
   });
 });
 
-test("a refused dose's open sheet whose dose leaves Today on a later refresh says so, and the next refused sheet opens", async ({ context, page }) => {
+test("a refused dose's open sheet whose dose leaves Today on a later refresh says so, and the next refused sheet opens", async ({
+  context,
+  page,
+}) => {
   test.setTimeout(60_000);
   const seeded = await seedToday("instant-open-gone");
   const { email, A } = seeded;
@@ -405,7 +427,7 @@ test("a refused dose's open sheet whose dose leaves Today on a later refresh say
 
   // Taken on A today, then Log A's overdue dose now from its sheet: both refused (the mixture changed); their page comes after.
   const stall = await stallRefresh(page, "/app/today");
-  await (await hydrated(hero.getByRole("button", { name: "Taken", exact: true }))).tap();
+  await (await hydrated(logAction(page))).tap();
   await expect.poll(() => stall.actions).toBe(1);
   await (await hydrated(overdueA.getByRole("button", { name: "Log" }))).tap();
   const sheet = page.getByRole("dialog", { name: A });
@@ -448,7 +470,7 @@ test("a Taken whose answer was lost, sent again, shows what the server recorded 
   const rowA = page.locator('[data-testid="today-row"][data-kind="today"]').filter({ hasText: A }).getByTestId("today-row-status");
 
   // The first Taken, from the sheet (300 mcg, Thigh L), is recorded, but its answer never reaches the page.
-  await (await hydrated(hero.getByRole("button", { name: "Details" }))).tap();
+  await (await hydrated(hero.getByTestId("hero-name").getByRole("button"))).tap();
   const sheet = page.getByRole("dialog", { name: A });
   await sheet.getByRole("button", { name: "Change the amount taken" }).tap();
   await sheet.getByLabel(/^Amount taken \(mcg\)/).fill("300");
@@ -458,7 +480,10 @@ test("a Taken whose answer was lost, sent again, shows what the server recorded 
   await sheet.getByRole("button", { name: "Taken · 300 mcg" }).tap();
   await expect(page.getByRole("alert").filter({ hasText: SAVE_FAILED_MESSAGE })).toBeVisible();
   expect(lost.actions).toBe(1);
-  const records = await ok(serviceClient().from("dose_records").select("actual_at, amount_mg::text, site").eq("cycle_id", cycleId), "records");
+  const records = await ok(
+    serviceClient().from("dose_records").select("actual_at, amount_mg::text, site").eq("cycle_id", cycleId),
+    "records",
+  );
   expect(records).toHaveLength(1);
   expect(records[0]).toMatchObject({ amount_mg: "0.3", site: "Thigh L" });
   const recorded = clock12(wallOf(records[0].actual_at, NOON).slice(11, 16));
@@ -469,7 +494,7 @@ test("a Taken whose answer was lost, sent again, shows what the server recorded 
   // record; its refreshed page never comes.
   await page.clock.fastForward("05:00");
   const stall = await stallRefresh(page, "/app/today");
-  await (await hydrated(hero.getByRole("button", { name: "Taken", exact: true }))).tap();
+  await (await hydrated(logAction(page))).tap();
   await expect(page.getByRole("status").filter({ hasText: `${A} · 300 mcg logged at ${recorded}` })).toBeVisible();
   await expect.poll(() => stall.actions).toBe(1);
   // The tick shows what was recorded (time, amount, site), not the retry's.

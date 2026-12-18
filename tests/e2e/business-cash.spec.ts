@@ -18,20 +18,42 @@ test("cash from sale to review, reserve, purchase and Ledger", async ({ page }, 
   const read = async () => (await db.rpc("admin_business_cash").single().throwOnError()).data;
   // The local inventory suites can leave a large deficit. Cover it with
   // sales of this fixture's own free stock before reviewing a new split.
-  const cover = Decimal.max(0, new Decimal((await read()).collected).negated()).div(1_000_000).ceil().toNumber();
+  const cover = Decimal.max(0, new Decimal((await read()).collected).negated())
+    .div(1_000_000)
+    .ceil()
+    .toNumber();
   const today = businessToday();
-  const peptide = await serviceClient().from("peptides").insert({
-    name: "Cash " + randomUUID().slice(0, 8), information: "Fixture", available: true,
-  }).select("id").single().throwOnError();
-  const item = await db.rpc("record_business_purchase", {
-    p_idempotency_key: randomUUID(), p_received_on: today, p_quantity: 3 + cover, p_unit_cost: "0",
-    p_peptide_id: peptide.data.id, p_strength_mg: "10",
-  }).single().throwOnError();
+  const peptide = await serviceClient()
+    .from("peptides")
+    .insert({
+      name: "Cash " + randomUUID().slice(0, 8),
+      information: "Fixture",
+      available: true,
+    })
+    .select("id")
+    .single()
+    .throwOnError();
+  const item = await db
+    .rpc("record_business_purchase", {
+      p_idempotency_key: randomUUID(),
+      p_received_on: today,
+      p_quantity: 3 + cover,
+      p_unit_cost: "0",
+      p_peptide_id: peptide.data.id,
+      p_strength_mg: "10",
+    })
+    .single()
+    .throwOnError();
   const itemId = item.data.stock_item_id;
   async function sell(quantity = 1, price = "5000.99") {
     const { error } = await recordPreviewedSale(db, {
-      p_idempotency_key: randomUUID(), p_stock_item_id: itemId, p_sold_on: today,
-      p_quantity: quantity, p_unit_price: price, p_buyer_name: "Fixture", p_seller_id: admin,
+      p_idempotency_key: randomUUID(),
+      p_stock_item_id: itemId,
+      p_sold_on: today,
+      p_quantity: quantity,
+      p_unit_price: price,
+      p_buyer_name: "Fixture",
+      p_seller_id: admin,
     });
     if (error) throw error;
   }
@@ -41,6 +63,8 @@ test("cash from sale to review, reserve, purchase and Ledger", async ({ page }, 
   await signInAs(page, APP_ORIGIN, email);
   await expect(page).toHaveURL(APP_ORIGIN + "/app/today");
   await page.goto(APP_ORIGIN + "/admin/business");
+  // The Next dev toolbar can otherwise cover the sheet's secondary button.
+  await page.addStyleTag({ content: "nextjs-portal { display:none !important }" });
   const panel = page.getByTestId("cash-panel");
   const dialog = page.getByRole("dialog");
   const button = (name: string) => dialog.getByRole("button", { name, exact: true });
@@ -112,7 +136,8 @@ test("cash from sale to review, reserve, purchase and Ledger", async ({ page }, 
   await expect(open).toBeEnabled();
   await page.goto(APP_ORIGIN + "/admin/ledger");
   const history = page.getByTestId("cash-history");
-  await history.locator("summary").click();
-  await expect(history).toContainText("Distributed " + money(payout));
-  await expect(history).toContainText("Reserve held " + money(target));
+  await (await hydrated(page.getByTestId("ledger-view"))).click();
+  await dialog.getByRole("button", { name: /Redistributions/ }).click();
+  await expect(history).toContainText("Distributed" + money(payout));
+  await expect(history).toContainText("Reserve held" + money(target));
 });

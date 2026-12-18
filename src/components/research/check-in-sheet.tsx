@@ -10,7 +10,18 @@ import { Field, NumberInput, TextArea, TextInput } from "@/components/alpha/fiel
 import { Sheet, SheetContent } from "@/components/alpha/sheet";
 import { useAlphaToast } from "@/components/alpha/toast";
 import { SAVE_FAILED_MESSAGE } from "@/lib/app/save";
-import { CHECK_IN_SAVED, type Effect, EFFECTS, FEELING_WORDS, FEELINGS, MEASUREMENTS, type MeasurementName, OTHER, toggleEffect, unitFor as suggestedUnit } from "@/lib/progress/rules";
+import {
+  CHECK_IN_SAVED,
+  type Effect,
+  EFFECTS,
+  FEELING_WORDS,
+  FEELINGS,
+  MEASUREMENTS,
+  type MeasurementName,
+  OTHER,
+  toggleEffect,
+  unitFor as suggestedUnit,
+} from "@/lib/progress/rules";
 import type { FormStart } from "@/lib/progress/screen";
 import { DEFAULT_PREFERENCES, type WeightUnit } from "@/lib/preferences/rules";
 import { cn } from "@/lib/utils";
@@ -53,7 +64,13 @@ export function CheckInSheet({
   return (
     <Sheet open={open} onOpenChange={(next) => (next ? null : onClose())}>
       {open ? (
-        <CheckInBody key={`${context.day}/${feeling}/${start?.version ?? 0}`} initialFeeling={feeling} start={start} context={context} onClose={onClose} />
+        <CheckInBody
+          key={`${context.day}/${feeling}/${start?.version ?? 0}`}
+          initialFeeling={feeling}
+          start={start}
+          context={context}
+          onClose={onClose}
+        />
       ) : null}
     </Sheet>
   );
@@ -140,33 +157,29 @@ function CheckInBody({
         </Button>
       }
     >
-      <section aria-labelledby="checkin-feeling" className="flex flex-col gap-2.5 px-2">
-        <div className="flex items-baseline justify-between">
-          <h3 id="checkin-feeling" className="text-[13px] font-semibold text-ink-2">
-            Overall feeling
-          </h3>
+      <section aria-labelledby="checkin-feeling" className="signal-research px-2">
+        <h3 className="zh" id="checkin-feeling" data-testid="checkin-feeling">
           {feeling ? (
-            <span className="font-mono text-[13px] font-semibold" data-testid="checkin-feeling">
-              {feeling} · {FEELING_WORDS[feeling]}
-            </span>
-          ) : null}
-        </div>
-        <div role="radiogroup" aria-labelledby="checkin-feeling" className="grid grid-cols-5 gap-1.5">
+            <>
+              <span className="sr-only">{feeling} · </span>
+              {FEELING_WORDS[feeling]}
+            </>
+          ) : (
+            "Feeling"
+          )}
+        </h3>
+        <div role="radiogroup" aria-label="Feeling" className="zfe">
           {FEELINGS.map((value) => (
             <button
               key={value}
               type="button"
               role="radio"
               aria-checked={feeling === value}
-              aria-label={`${value} · ${FEELING_WORDS[value]}`}
+              aria-label={value + " · " + FEELING_WORDS[value]}
               onClick={() => setFeeling(value)}
-              className={cn(
-                "flex h-16 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-[14px]",
-                feeling === value ? "bg-ink text-surface" : "bg-sunken text-ink",
-              )}
             >
-              <b className="text-[18px] font-semibold">{value}</b>
-              <span className={cn("text-[12px]", feeling === value ? "text-on-ink-2" : "text-ink-2")}>{FEELING_WORDS[value]}</span>
+              <i style={{ "--n": value } as React.CSSProperties}>{value}</i>
+              {value % 2 ? FEELING_WORDS[value] : "\u00a0"}
             </button>
           ))}
         </div>

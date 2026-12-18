@@ -1,16 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, type CSSProperties, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowDown, ArrowUp, ChevronLeft, Plus, Search } from "lucide-react";
+import { ChevronRight, Plus, Search } from "lucide-react";
 import { isOnline } from "@/components/alpha/online";
 import Link from "@/components/alpha/link";
 import { Button } from "@/components/alpha/button";
 import { buttonVariants } from "@/components/alpha/button-variants";
 import { Field, NumberInput } from "@/components/alpha/field";
-import { Segmented } from "@/components/alpha/segmented";
 import { Sheet, SheetContent } from "@/components/alpha/sheet";
-import { StateGlyph } from "@/components/alpha/state-glyph";
 import { Tag } from "@/components/alpha/tag";
 import { useAlphaToast } from "@/components/alpha/toast";
 import { lowCounter, useNavCount } from "@/components/alpha/shell/nav-counts";
@@ -21,37 +19,45 @@ import {
   attemptFor,
   avgCost,
   byName,
-  DEFAULT_SORT,
+  reorderLine,
   isLow,
-  levelOf,
   matchesSearch,
   parseThreshold,
   settles,
-  sortStock,
   stockTotals,
   vialCount,
-  type StockSort,
-  type StockSortKey,
   type ThresholdAttempt,
 } from "@/lib/business/stock";
 import { cn } from "@/lib/utils";
 import { RecordButton } from "@/components/records/record-provider";
-import { BUSINESS_MAIN, BUSINESS_PATH } from "./frame";
+import { SIGNAL_MAIN } from "./frame";
 
 type Filter = "all" | "low";
 
-/**
- * A3 / D4 Stock (admins only): every stock item with its count and value at
- * cost; low items pinned first with the low glyph, the word and the tint. A
- * phone lists them in two groups; a laptop shows the sortable table (On hand
- * with its level bar and Low tag, Value at cost, Avg cost, Sold 30 d). Tapping
- * an item opens its sheet (a drawer on a laptop), where its reorder level is
- * set. Counts are never shown stale: see the segment's error state (A6c).
- */
+/** Group only the matching strengths. The distribution above search always describes all stock. */
+function byPeptide(items: StockLevel[]) {
+  const groups = new Map<string, StockLevel[]>();
+  for (const item of [...items].sort(byName)) {
+    const group = groups.get(item.peptideId);
+    if (group) group.push(item);
+    else groups.set(item.peptideId, [item]);
+  }
+  return Array.from(groups, ([id, levels]) => ({ id, name: levels[0].peptideName, levels, vials: stockTotals(levels).vials }));
+}
+
+function LevelMeter({ item }: { item: StockLevel }) {
+  const max = Math.max(item.onHand, item.threshold * 3, 1);
+  return (
+    <span className="smt" aria-hidden style={{ "--p": item.onHand / max, "--t": item.threshold / max } as CSSProperties}>
+      <u />
+      {item.threshold > 0 && <i />}
+    </span>
+  );
+}
+
 export function StockScreen({ items, initialFilter }: { items: StockLevel[]; initialFilter: Filter }) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>(initialFilter);
-  const [sort, setSort] = useState<StockSort>(DEFAULT_SORT);
   // The open sheet: its item and this opening's token. A submission that
   // finishes late (a Retry from a toast) closes only the opening it was made
   // in, never one opened later, even for the same item.
@@ -66,252 +72,169 @@ export function StockScreen({ items, initialFilter }: { items: StockLevel[]; ini
   const low = items.filter(isLow);
   useNavCount("stock", lowCounter(low.length));
 
-  const matching = useMemo(() => items.filter((item) => matchesSearch(item, query)), [items, query]);
-  const shown = filter === "low" ? matching.filter(isLow) : matching;
-  const lowShown = shown.filter(isLow).sort(byName);
-  const restShown = shown.filter((item) => !isLow(item)).sort(byName);
-  const open = sheet ? (items.find((item) => item.id === sheet.itemId) ?? null) : null;
-
-  if (items.length === 0) return <EmptyStock />;
-
-  const summary = `${vialCount(totals.vials)} · ${money(totals.value)} at cost`;
-  const filterOptions = [
-    { value: "all" as const, label: <span data-testid="filter-all">All {items.length}</span> },
-    { value: "low" as const, label: <span data-testid="filter-low">Low {low.length}</span> },
-  ];
-
+  const groups = byPeptide(items.filter((item) => matchesSearch(item, query) && (filter !== "low" || isLow(item))));
+  const distribution = byPeptide(items)
+    .filter((group) => group.vials > 0)
+    .sort((a, b) => b.vials - a.vials);
+  // The first three colors identify individual peptides. Combine the neutral
+  // segments for larger catalogs, keeping every strength in the racks below.
+  const split =
+    distribution.length <= 4
+      ? distribution
+      : [
+          ...distribution.slice(0, 3),
+          {
+            id: "others",
+            name: "+" + (distribution.length - 3),
+            vials: distribution.slice(3).reduce((sum, p) => sum + p.vials, 0),
+          },
+        ];
+  const open = items.find((i) => i.id === sheet?.itemId) ?? null;
   return (
-    <main className={BUSINESS_MAIN} data-testid="stock">
-      {/* Phone nav bar (A3): back to Business, + records a purchase. */}
-      <div className="flex h-11 items-center justify-between pr-3 pl-1.5 laptop:hidden">
-        <Link href={BUSINESS_PATH} className="flex items-center gap-0.5 text-[17px] text-signal-ink">
-          <ChevronLeft className="size-[26px]" aria-hidden />
-          Business
-        </Link>
-        <RecordButton kind="purchase" variant="soft" size="icon" aria-label="Record purchase">
-          <Plus className="size-5" aria-hidden />
-        </RecordButton>
-      </div>
-
-      <header className="px-5 pt-1 laptop:flex laptop:items-end laptop:gap-3 laptop:px-0 laptop:pt-0">
-        <div className="flex flex-col-reverse laptop:flex-col">
-          <div className="mt-1 font-mono text-[14px] font-medium text-ink-2 laptop:mt-0 laptop:text-[13px] laptop:text-ink-3" data-testid="stock-summary">
-            {summary}
+    <main className={SIGNAL_MAIN} data-testid={items.length ? "stock" : "stock-empty"}>
+      <header className="zb">
+        <h1 className="zh">Stock</h1>
+        <i className="sp" />
+        {!!items.length && (
+          <RecordButton kind="purchase" size="icon" aria-label="Record purchase" className="zi a">
+            <Plus className="ic" aria-hidden />
+          </RecordButton>
+        )}
+      </header>
+      {!items.length ? (
+        <EmptyStockPanel className="mt-4" />
+      ) : (
+        <>
+          <section className="shr rvl in" data-testid="stock-summary" aria-label={"Stock on hand, " + vialCount(totals.vials)}>
+            <div className="kk">
+              <span>Vials on hand</span>
+              <span>{money(totals.value)} at cost</span>
+            </div>
+            <p className="bbig lf" style={{ "--length": totals.vials.toLocaleString("en-CA").length } as CSSProperties}>
+              <strong>{totals.vials.toLocaleString("en-CA")}</strong>
+            </p>
+            <div className="ssb" aria-hidden>
+              {split.map((g) => (
+                <i key={g.id} style={{ flex: g.vials }} />
+              ))}
+            </div>
+            <div className="blg slg">
+              {split.map((g) => (
+                <span key={g.id}>
+                  <i className="sdt" />
+                  {g.name} · {g.vials.toLocaleString("en-CA")}
+                </span>
+              ))}
+            </div>
+          </section>
+          <div className="bfl" style={{ marginTop: 18 }}>
+            <label className="zsr">
+              <Search className="ic" aria-hidden />
+              <input
+                aria-label="Search stock"
+                inputMode="search"
+                autoComplete="off"
+                spellCheck={false}
+                placeholder={"Search " + items.length + (items.length === 1 ? " item" : " items")}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+            </label>
+            <div className="zq f" role="group" aria-label="Stock">
+              <button aria-pressed={filter === "all"} data-testid="filter-all" onClick={() => setFilter("all")}>
+                All {items.length}
+              </button>
+              <button aria-pressed={filter === "low"} data-testid="filter-low" onClick={() => setFilter("low")}>
+                Low {low.length}
+              </button>
+            </div>
           </div>
-          <h1 className="text-[34px] leading-[1.1] font-semibold tracking-[-0.03em] laptop:mt-0.5">Stock</h1>
-        </div>
-        <div className="ml-auto hidden gap-3 laptop:flex">
-          <RecordButton kind="purchase" variant="outline" size="sm" className="rounded-[12px] text-[14px]">
-            Record purchase
-          </RecordButton>
-          <RecordButton kind="sale" variant="primary" size="sm" className="rounded-[12px] text-[14px]">
-            Record sale
-          </RecordButton>
-        </div>
-      </header>
-
-      {/* The filter keeps its labels' width ("All 75 · Low 42"); the search takes the rest. */}
-      <div className="mx-3 mt-3.5 grid grid-cols-[minmax(0,1fr)_max-content] gap-2 laptop:mx-0 laptop:mt-4 laptop:flex">
-        <label className="flex h-11 items-center gap-2.5 rounded-[12px] bg-sunken px-3.5 text-ink-3 laptop:h-10 laptop:w-[300px]">
-          <Search className="size-[18px] shrink-0 laptop:size-4" aria-hidden />
-          <span className="sr-only">Search stock</span>
-          <input
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.currentTarget.value)}
-            placeholder={`Search ${items.length} ${items.length === 1 ? "item" : "items"}`}
-            className="h-full min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-ink-3 laptop:text-[15px]"
-          />
-        </label>
-        <Segmented<Filter>
-          aria-label="Show"
-          value={filter}
-          onValueChange={setFilter}
-          options={filterOptions}
-          className="auto-cols-auto laptop:h-10 [&>*]:px-3.5"
-        />
-      </div>
-
-      {shown.length === 0 ? (
-        <p className="mx-5 mt-6 text-[15px] text-ink-2 laptop:mx-0" data-testid="stock-no-match">
-          {filter === "low" && !query.trim() ? "Nothing is below its reorder level." : `No stock item matches “${query.trim()}”.`}
-        </p>
-      ) : null}
-
-      {/* A3 phone: Low pinned first, then every other item. */}
-      <div className="laptop:hidden">
-        {lowShown.length > 0 ? (
-          <section aria-label={`Low · ${lowShown.length}`}>
-            <h2 className="mx-5 mt-5 mb-2 text-[13px] font-semibold text-low">Low · {lowShown.length}</h2>
-            <div className="mx-3 divide-y divide-line overflow-hidden rounded-group border border-line bg-surface">
-              {lowShown.map((item) => (
-                <StockRow key={item.id} item={item} onOpen={() => openSheet(item.id)} />
-              ))}
-            </div>
-          </section>
-        ) : null}
-        {restShown.length > 0 ? (
-          <section aria-label="All items">
-            <h2 className="mx-5 mt-5 mb-2 text-[13px] font-semibold text-ink-2">All items</h2>
-            <div className="mx-3 divide-y divide-line overflow-hidden rounded-group border border-line bg-surface">
-              {restShown.map((item) => (
-                <StockRow key={item.id} item={item} onOpen={() => openSheet(item.id)} />
-              ))}
-            </div>
-          </section>
-        ) : null}
-      </div>
-
-      {/* D4 laptop: the sortable table. */}
-      {shown.length > 0 ? <StockTable items={shown} all={items} sort={sort} onSort={setSort} onOpen={openSheet} /> : null}
-
-      <ThresholdSheet item={open} token={sheet?.token ?? 0} onClose={() => setSheet(null)} onDone={finished} />
-    </main>
-  );
-}
-
-function StockRow({ item, onOpen }: { item: StockLevel; onOpen: () => void }) {
-  const low = isLow(item);
-  return (
-    <button
-      type="button"
-      onClick={onOpen}
-      data-testid="stock-row"
-      data-low={low || undefined}
-      className={cn("flex h-[60px] w-full cursor-pointer items-center gap-3 px-4 text-left", low && "bg-low-tint")}
-    >
-      {low ? <StateGlyph state="low" /> : null}
-      {/* relative: the truncation also clips the visually hidden note after a long name. */}
-      <span className="relative min-w-0 flex-1 truncate text-base font-semibold">
-        {item.peptideName} <span className="font-mono text-[13px] font-normal text-ink-2">{item.strengthMg} mg</span>
-        {low ? <span className="sr-only"> · low, reorder at {item.threshold}</span> : null}
-      </span>
-      <span className="shrink-0 text-right">
-        <span className="block text-[20px] leading-[1.1] font-semibold" data-testid="stock-count">
-          {item.onHand.toLocaleString("en-CA")}
-        </span>
-        <span className={cn("block font-mono text-[12px]", low ? "text-low" : "text-ink-3")}>{money(item.valueAtCost)}</span>
-      </span>
-    </button>
-  );
-}
-
-const COLUMNS: { key: StockSortKey; label: string; align: "left" | "right" }[] = [
-  { key: "item", label: "Item", align: "left" },
-  { key: "onHand", label: "On hand", align: "left" },
-  { key: "value", label: "Value at cost", align: "right" },
-  { key: "avgCost", label: "Avg cost", align: "right" },
-  { key: "sold30d", label: "Sold 30 d", align: "right" },
-];
-
-function StockTable({
-  items,
-  all,
-  sort,
-  onSort,
-  onOpen,
-}: {
-  items: StockLevel[];
-  all: StockLevel[];
-  sort: StockSort;
-  onSort: (sort: StockSort) => void;
-  onOpen: (id: string) => void;
-}) {
-  const rows = sortStock(items, sort);
-  return (
-    <div className="mt-4 hidden overflow-hidden rounded-group border border-line bg-surface laptop:block">
-      <table className="w-full table-fixed text-[14px]" data-testid="stock-table">
-        <colgroup>
-          <col />
-          <col className="w-[200px]" />
-          <col className="w-[130px]" />
-          <col className="w-[110px]" />
-          <col className="w-[110px]" />
-        </colgroup>
-        <thead>
-          <tr className="border-b border-line text-[12px] text-ink-3">
-            {COLUMNS.map((column) => {
-              const active = sort.key === column.key;
-              const Arrow = sort.direction === "asc" ? ArrowUp : ArrowDown;
-              return (
-                <th
-                  key={column.key}
-                  aria-sort={active ? (sort.direction === "asc" ? "ascending" : "descending") : "none"}
-                  className={cn("px-3 pt-3 pb-2 font-normal first:pl-5 last:pr-5", column.align === "right" ? "text-right" : "text-left")}
-                >
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onSort({ key: column.key, direction: active && sort.direction === "asc" ? "desc" : active ? "asc" : column.key === "item" ? "asc" : "desc" })
-                    }
-                    className={cn("inline-flex cursor-pointer items-center gap-1 hover:text-ink", active && "font-semibold text-ink-2")}
-                  >
-                    {column.label}
-                    {active ? <Arrow className="size-3" aria-hidden /> : null}
-                  </button>
-                </th>
-              );
-            })}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-line">
-          {rows.map((item) => {
-            const low = isLow(item);
-            const average = avgCost(item);
-            return (
-              <tr key={item.id} className={cn(low && "bg-low-tint")} data-testid="stock-table-row" data-low={low || undefined}>
-                <td className="py-2.5 pr-3 pl-5">
-                  <button type="button" onClick={() => onOpen(item.id)} className="cursor-pointer truncate text-left font-semibold hover:underline">
-                    {item.peptideName} <span className="font-mono text-[13px] font-normal text-ink-2">{item.strengthMg} mg</span>
-                  </button>
-                </td>
-                <td className="px-3 py-2.5">
-                  <span className="flex items-center gap-2.5">
-                    <b className="w-8 font-semibold">{item.onHand.toLocaleString("en-CA")}</b>
-                    <span
-                      role="meter"
-                      aria-label={`${item.label} on hand`}
-                      aria-valuemin={0}
-                      aria-valuemax={100}
-                      aria-valuenow={Math.round(levelOf(item, all) * 100)}
-                      className={cn("h-1.5 flex-1 overflow-hidden rounded-[3px]", low ? "bg-low-empty" : "bg-sunken")}
+          <div className="rvl in">
+            {!groups.length && (
+              <p className="zld" data-testid="stock-no-match">
+                {!query.trim() ? "Nothing is below its reorder level." : "No stock item matches “" + query.trim() + "”."}
+              </p>
+            )}
+            {groups.map((group) => (
+              <section key={group.id} className="srk" aria-label={group.name} data-testid="stock-rack">
+                <header>
+                  <h2>{group.name}</h2>
+                  <span>{vialCount(group.vials)}</span>
+                </header>
+                <div className="stg">
+                  {group.levels.map((item) => (
+                    <button
+                      className={cn("stl", isLow(item) && "lo")}
+                      key={item.id}
+                      onClick={() => openSheet(item.id)}
+                      data-testid="stock-row"
+                      aria-label={item.label + ", " + vialCount(item.onHand) + (isLow(item) ? ", low" : "")}
                     >
-                      <i className={cn("block h-full", low ? "bg-low-fill" : "bg-ink")} style={{ width: `${levelOf(item, all) * 100}%` }} />
-                    </span>
-                    {low ? (
-                      <span className="w-6 text-[12px] font-semibold text-low">Low</span>
-                    ) : (
-                      <span className="w-6" aria-hidden />
-                    )}
-                  </span>
-                </td>
-                <td className="px-3 py-2.5 text-right">{money(item.valueAtCost)}</td>
-                <td className="px-3 py-2.5 text-right text-ink-2">{average ? money(average) : "—"}</td>
-                <td className="py-2.5 pr-5 pl-3 text-right text-ink-2">{item.sold30d.toLocaleString("en-CA")}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+                      <span className="smg">{item.strengthMg} mg</span>
+                      <strong data-testid="stock-count">{item.onHand.toLocaleString("en-CA")}</strong>
+                      <LevelMeter item={item} />
+                      <small>{isLow(item) ? reorderLine(item.threshold) : money(item.valueAtCost)}</small>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            ))}
+          </div>
+          <ThresholdSheet item={open} token={sheet?.token ?? 0} onClose={() => setSheet(null)} onDone={finished} />
+        </>
+      )}
+    </main>
   );
 }
 
-/** A6a Stock · empty: stock items only exist once a purchase is recorded, so the only action is that. */
-function EmptyStock() {
+function changedBy(item: StockLevel) {
+  return item.thresholdChangedAt
+    ? `Set by ${item.thresholdChangedBy ?? "an admin"} · ${new Date(item.thresholdChangedAt).toLocaleDateString("en-CA", { month: "short", day: "numeric", year: "numeric", timeZone: "America/Toronto" })}`
+    : "Default reorder level, never changed";
+}
+
+export function ItemLevel({ item }: { item: StockLevel }) {
+  const [token, setToken] = useState<number | null>(null);
+  const next = useRef(0);
+  const average = avgCost(item);
   return (
-    <main className={BUSINESS_MAIN} data-testid="stock-empty">
-      <div className="flex h-11 items-center pr-3 pl-1.5 laptop:hidden">
-        <Link href={BUSINESS_PATH} className="flex items-center gap-0.5 text-[17px] text-signal-ink">
-          <ChevronLeft className="size-[26px]" aria-hidden />
-          Business
-        </Link>
+    <section className={cn("zc sih rvl in mt-4", isLow(item) && "lo")} aria-label="On hand">
+      <div className="kk">
+        <span>Vials on hand</span>
+        <span>{money(item.valueAtCost)} at cost</span>
       </div>
-      <header className="px-5 pt-1 laptop:px-0 laptop:pt-0">
-        <h1 className="text-[34px] leading-[1.1] font-semibold tracking-[-0.03em]">Stock</h1>
-      </header>
-      <EmptyStockPanel className="mx-3 mt-4 laptop:mx-0" />
-    </main>
+      <p className={cn("bbig lf", isLow(item) && "m")}>
+        <strong data-testid="on-hand" data-zero={item.onHand === 0 || undefined}>
+          {item.onHand.toLocaleString("en-CA")}
+        </strong>
+      </p>
+      <LevelMeter item={item} />
+      <button className="zr" onClick={() => setToken(++next.current)}>
+        <span className="nm">
+          <b>Reorder at {item.threshold}</b>
+          <small>{changedBy(item)}</small>
+        </span>
+        {isLow(item) && <em className="btg o m">Low</em>}
+        <ChevronRight className="ic" aria-hidden />
+      </button>
+      <div className="zk3" style={{ gridTemplateColumns: "repeat(2,minmax(0,1fr))" }}>
+        <div>
+          <small>Avg cost</small>
+          <b>{average ? money(average) : "—"}</b>
+        </div>
+        <div>
+          <small>Sold 30 d</small>
+          <b>{item.sold30d.toLocaleString("en-CA")}</b>
+        </div>
+      </div>
+      <ThresholdSheet
+        item={token === null ? null : item}
+        token={token ?? 0}
+        onClose={() => setToken(null)}
+        onDone={(saved) => setToken((current) => (current === saved ? null : current))}
+        detail
+      />
+    </section>
   );
 }
 
@@ -342,7 +265,9 @@ function ThresholdSheet({
   token,
   onClose,
   onDone,
+  detail = false,
 }: {
+  detail?: boolean;
   item: StockLevel | null;
   /** This opening (each opening is a fresh sheet, even for the same item). */
   token: number;
@@ -352,12 +277,22 @@ function ThresholdSheet({
 }) {
   return (
     <Sheet open={item !== null} onOpenChange={(next) => (next ? undefined : onClose())}>
-      {item ? <ThresholdContent key={token} item={item} token={token} onDone={onDone} /> : null}
+      {item ? <ThresholdContent detail={detail} key={token} item={item} token={token} onDone={onDone} /> : null}
     </Sheet>
   );
 }
 
-function ThresholdContent({ item, token, onDone }: { item: StockLevel; token: number; onDone: (token: number) => void }) {
+function ThresholdContent({
+  item,
+  token,
+  onDone,
+  detail,
+}: {
+  detail: boolean;
+  item: StockLevel;
+  token: number;
+  onDone: (token: number) => void;
+}) {
   const router = useRouter();
   const toast = useAlphaToast();
   const [text, setText] = useState(String(item.threshold));
@@ -383,8 +318,7 @@ function ThresholdContent({ item, token, onDone }: { item: StockLevel; token: nu
   const send = async (attempt: ThresholdAttempt) => {
     if (!isOnline()) return; // offline: the toast's Retry waits for the connection; nothing is sent
     // It may have been saved: Retry sends the same attempt (the same request key).
-    const unsure = () =>
-      toast.error({ message: THRESHOLD_FAILED, action: { label: "Retry", onAction: () => void send(attempt) } });
+    const unsure = () => toast.error({ message: THRESHOLD_FAILED, action: { label: "Retry", onAction: () => void send(attempt) } });
     setSaving(true);
     try {
       const result = await setStockThresholdAction({
@@ -440,17 +374,20 @@ function ThresholdContent({ item, token, onDone }: { item: StockLevel; token: nu
 
   return (
     <SheetContent
+      className="biz"
       title={item.label}
       context={`${vialCount(item.onHand)} on hand · ${money(item.valueAtCost)} at cost`}
       size="auto"
       footer={
         <>
-          <Link
-            href={`/admin/inventory/${item.id}`}
-            className={cn(buttonVariants({ variant: "outline", size: "lg" }), "px-4 text-[15px] laptop:h-12")}
-          >
-            Purchases and sales
-          </Link>
+          {!detail && (
+            <Link
+              href={`/admin/inventory/${item.id}`}
+              className={cn(buttonVariants({ variant: "outline", size: "lg" }), "px-4 text-[15px] laptop:h-12")}
+            >
+              Purchases and sales
+            </Link>
+          )}
           <Button needsConnection size="lg" className="laptop:h-12" saving={saving} onClick={() => void save()}>
             Save
           </Button>
@@ -480,11 +417,7 @@ function ThresholdContent({ item, token, onDone }: { item: StockLevel; token: nu
           void save();
         }}
       >
-        <Field
-          label="Reorder at"
-          description="Low when fewer vials than this are on hand. 0 never flags this item."
-          error={error}
-        >
+        <Field label="Reorder at" description="Low when fewer vials than this are on hand. 0 never flags this item." error={error}>
           <NumberInput
             name="threshold"
             inputMode="numeric"
@@ -494,9 +427,7 @@ function ThresholdContent({ item, token, onDone }: { item: StockLevel; token: nu
           />
         </Field>
         <p className="mt-2 font-mono text-[12px] text-ink-3" data-testid="threshold-changed">
-          {item.thresholdChangedAt
-            ? `Set by ${item.thresholdChangedBy ?? "an admin"} · ${new Date(item.thresholdChangedAt).toLocaleDateString("en-CA", { month: "short", day: "numeric", year: "numeric", timeZone: "America/Toronto" })}`
-            : "Default reorder level, never changed"}
+          {changedBy(item)}
         </p>
         <button type="submit" hidden />
       </form>

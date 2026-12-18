@@ -118,10 +118,10 @@ for (const [device, viewport] of [
       await (await hydrated(page.getByTestId("add-to-cycle"))).click();
       await expect(page).toHaveURL(`${APP_ORIGIN}/app/cycles/new?peptide=${s.bId}`);
       await expect(page.getByTestId("builder-title")).toHaveText("New cycle");
-      const picked = page.getByTestId("selected-peptides").getByRole("checkbox");
+      const picked = page.getByTestId("selected-peptides").locator(":scope > section");
       await expect(picked).toHaveCount(1);
       await expect(picked).toContainText(s.names.B);
-      await expect(page.getByRole("button", { name: /^Continue with 1 peptide/ })).toBeEnabled();
+      await expect(picked.getByRole("button", { name: "Remove", exact: true })).toBeEnabled();
       await context.close();
     });
   }
@@ -144,7 +144,9 @@ test("a peptide withdrawn after it went into a cycle stays openable from that cy
   // Opened from the cycle: the plan's peptide name links to R12.
   await page.goto(`${APP_ORIGIN}/app/cycles/${s.cycleId}`);
   const link = page.getByTestId("cycle-plan-card").getByTestId("plan-peptide-link");
-  await expect(link).toHaveText(s.names.A);
+  await page.getByTestId("cycle-plan-card").locator("summary").click();
+  await expect(link.locator("b")).toHaveText(s.names.A);
+  await expect(link).toHaveAttribute("href", "/app/library/peptides/" + s.aId);
   await expect(page.getByTestId("cycle-plan-card")).toContainText("Not offered");
   await link.click();
   await expect(page).toHaveURL(`${APP_ORIGIN}/app/library/peptides/${s.aId}`);
@@ -158,7 +160,7 @@ test("a peptide withdrawn after it went into a cycle stays openable from that cy
   await expect(page.getByTestId("add-to-cycle")).toHaveCount(0);
   await page.goto(`${APP_ORIGIN}/app/cycles/new?peptide=${s.aId}`);
   await expect(page.getByTestId("builder-title")).toHaveText("New cycle");
-  await expect(page.getByTestId("selected-peptides").getByRole("checkbox")).toHaveCount(0);
+  await expect(page.getByTestId("selected-peptides").locator(":scope > section")).toHaveCount(0);
 
   // Another researcher, whose cycles don't use it: not found.
   const otherEmail = uniqueEmail("v4-library-not-owner");

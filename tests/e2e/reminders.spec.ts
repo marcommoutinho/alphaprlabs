@@ -4,7 +4,7 @@ import { emulatePermission, fakePushService } from "../support/fake-push";
 import { ensureAccount, hydrated, serviceClient, signInAs, uniqueEmail } from "../support/local-supabase";
 import { OPTION_15, OPTION_30, OPTION_60, OPTION_OFF, SETTING_HINT, SETTING_LABEL } from "../../src/lib/reminders/copy";
 
-// C2: installable app files and "Reminders on this phone". Headless Chromium
+// C2: installable app files and "Dose reminders". Headless Chromium
 // has no push service, so the browser's PushManager is replaced by a fake in
 // the page (the server side is real: actions, database functions, RLS).
 // Device states are emulated with init scripts; real phones are proven at G1.
@@ -87,7 +87,7 @@ test("the app host serves the manifest, icons and a worker that stores only the 
   const manifest = await (await hostGet(request, APP_ORIGIN, "/manifest.webmanifest")).json();
   // Opens straight on Today (no redirect before the first paint), on the light `paper` splash.
   expect(manifest).toMatchObject({ id: "/app", name: "Alpha PR Labs", start_url: "/app/today", scope: "/", display: "standalone" });
-  expect([manifest.theme_color, manifest.background_color]).toEqual(["#F2F2EE", "#F2F2EE"]);
+  expect([manifest.theme_color, manifest.background_color]).toEqual(["#070907", "#070907"]);
   const icons = manifest.icons as { src: string; sizes: string; purpose: string }[];
   expect(icons.map((icon) => `${icon.sizes} ${icon.purpose}`)).toEqual(["192x192 any", "512x512 any", "512x512 maskable"]);
   for (const src of [...icons.map((icon) => icon.src), "/app-icons/apple-touch-icon.png"]) {
@@ -113,15 +113,16 @@ test("the app host serves the manifest, icons and a worker that stores only the 
   await page.goto(`${APP_ORIGIN}/auth`);
   await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("href", "/manifest.webmanifest");
   await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute("href", "/app-icons/apple-touch-icon.png");
-  // Design v3: the status bar follows the page and theme-color follows the mode.
-  await expect(page.locator('meta[name="apple-mobile-web-app-status-bar-style"]')).toHaveAttribute("content", "default");
-  await expect(page.locator('meta[name="theme-color"][media="(prefers-color-scheme: light)"]')).toHaveAttribute("content", "#F2F2EE");
-  await expect(page.locator('meta[name="theme-color"][media="(prefers-color-scheme: dark)"]')).toHaveAttribute("content", "#0C0D0F");
-  // iOS launch images: every current iPhone screen, light and dark, each a PNG on the app host only.
+  // Volt is the default across system appearance preferences.
+  await expect(page.locator('meta[name="apple-mobile-web-app-status-bar-style"]')).toHaveAttribute("content", "black-translucent");
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#070907");
+  await expect(page.locator("html")).toHaveAttribute("data-signal", "volt");
+  // One dark launch image per screen, including on light system chrome.
   const startup = page.locator('link[rel="apple-touch-startup-image"]');
-  await expect(startup).toHaveCount(24);
+  await expect(startup).toHaveCount(12);
+  await expect(page.locator('link[rel="apple-touch-startup-image"][href$="-light.png"]')).toHaveCount(0);
   const iphone = page.locator(
-    'link[rel="apple-touch-startup-image"][media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: dark)"]',
+    'link[rel="apple-touch-startup-image"][media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)"]',
   );
   await expect(iphone).toHaveAttribute("href", "/app-icons/launch/launch-1170x2532-dark.png");
   for (const href of await startup.evaluateAll((links) => links.map((link) => link.getAttribute("href")!))) {
@@ -148,9 +149,9 @@ test("turn reminders on and off; turn off and sign out win over a pending re-syn
     .toBe(`${APP_ORIGIN}/`);
 
   await page.goto(`${APP_ORIGIN}/app/notifications`);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Reminders on this phone");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Dose reminders");
   // The approved intro (Marco, 2026-09-30), word for word.
-  await expect(page.locator("header p")).toHaveText(
+  await expect(page.getByTestId("reminders-delivery")).toHaveText(
     "Advance heads-up lets you change or disable the default reminder 15 minutes before each planned dose. Reminders also arrive when it’s due and an hour later if you haven’t logged it, showing the peptide, planned amount and syringe units with a saved mix. Reminders never log doses for you, and each device needs permission, so new phones ask again.",
   );
   for (const [label, value] of [["Push supported", "Yes"], ["Installed to home screen", "Not yet"], ["Permission on this device", "Not requested"]]) {
@@ -187,6 +188,7 @@ test("turn reminders on and off; turn off and sign out win over a pending re-syn
   await withPendingSync(page, async () => {
     await inPage(page, (w) => w.dropSubscription());
     // On a phone, sign out lives on the Me tab (client-side navigation).
+    await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "More" }).click();
     await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Me" }).click();
     await page.getByRole("button", { name: "Sign out" }).click();
   });
@@ -218,6 +220,7 @@ test("a re-sync pending in another tab can't switch the phone back on after turn
       await expect(toast(tabA)).toHaveText("Reminders off. Your schedule is unchanged.");
     } else {
       // On a phone, sign out lives on the Me tab (client-side navigation).
+      await tabA.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "More" }).click();
       await tabA.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Me" }).click();
       await tabA.getByRole("button", { name: "Sign out" }).click();
       await expect(tabA).toHaveURL(`${APP_ORIGIN}/auth`);
@@ -339,7 +342,7 @@ test.describe("designed device states", () => {
     // Never by itself in a browser tab.
     await expect(page).toHaveURL(`${APP_ORIGIN}/app/today`);
     await page.goto(`${APP_ORIGIN}/auth/reminders`);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Reminders on your phone");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Dose reminders");
     await expect(promptValue(page, "Notification permission")).toHaveText("Not requested");
 
     await emulatePermission(page, "denied");
@@ -367,7 +370,7 @@ test.describe("designed device states", () => {
     const page = await context.newPage();
     await signInAs(page, APP_ORIGIN, RESEARCHER.email);
     await expect(page).toHaveURL(`${APP_ORIGIN}/auth/reminders`);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Reminders on your phone");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Dose reminders");
     await expect(promptValue(page, "Installed to home screen")).toHaveText("Yes");
     await expect(page.getByRole("button", { name: "Turn on reminders" })).toBeVisible();
 
@@ -381,7 +384,7 @@ test.describe("designed device states", () => {
 // S13 (Marco, 2026-09-30): Me › Dose reminders' Advance heads-up, a setting of
 // the account in the style of Me's preferences: a row with its value, a
 // choice sheet (Off, 15 by default, 30, 60), saved at once.
-test("the Advance heads-up row: 15 minutes by default, a picker, saved with the account", async ({ page }) => {
+test("Advance heads-up starts at 15 minutes and the inline selection persists with the account", async ({ page }) => {
   const email = uniqueEmail("s13-heads-up");
   const id = await ensureAccount({ email, name: "Hana Headsup", role: "researcher" });
   const stored = async () =>
@@ -392,35 +395,29 @@ test("the Advance heads-up row: 15 minutes by default, a picker, saved with the 
   await page.goto(`${APP_ORIGIN}/app/notifications`);
 
   const row = page.getByTestId("heads-up");
-  const sheet = page.getByRole("dialog", { name: SETTING_LABEL });
+  const button = (name: string) => row.getByRole("button", { name, exact: true });
+  const timing = page.getByTestId("reminder-timing");
   await expect(row).toContainText(SETTING_LABEL);
-  await expect(page.getByTestId("heads-up-value")).toHaveText(OPTION_15);
   await expect(page.getByTestId("heads-up-hint")).toHaveText(SETTING_HINT);
   expect(await stored()).toBeNull(); // never chosen: the default
 
-  // The choices in order, the default checked; picking the checked one just closes.
-  await (await hydrated(row)).click();
-  await expect(sheet.getByRole("radio")).toHaveText([OPTION_OFF, OPTION_15, OPTION_30, OPTION_60]);
-  await expect(sheet.getByRole("radio", { name: OPTION_15, exact: true })).toHaveAttribute("aria-checked", "true");
-  await sheet.getByRole("radio", { name: OPTION_15, exact: true }).click();
-  await expect(sheet).toBeHidden();
+  // The inline choices preserve their accessible names and the current selection.
+  await expect(row.getByRole("button")).toHaveText(["Off", "15 minutes", "30 minutes", "60 minutes"]);
+  await expect(button(OPTION_15)).toHaveAttribute("aria-pressed", "true");
+  await expect(button(OPTION_30)).toHaveAttribute("aria-pressed", "false");
+  await expect(timing).toContainText("−15 min");
+  await (await hydrated(button(OPTION_15))).click();
   expect(await stored()).toBeNull();
-
-  const pick = async (option: string) => {
-    await row.click();
-    await sheet.getByRole("radio", { name: option, exact: true }).click();
-    await expect(sheet).toBeHidden();
-  };
-  await pick(OPTION_60);
-  await expect(page.getByTestId("heads-up-value")).toHaveText(OPTION_60);
+  await button(OPTION_60).click();
   await expect.poll(stored).toBe(60);
+  await expect(timing).toContainText("−60 min");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.reload();
-  await expect(page.getByTestId("heads-up-value")).toHaveText(OPTION_60);
+  await expect(button(OPTION_60)).toHaveAttribute("aria-pressed", "true");
 
-  await (await hydrated(row)).click();
-  await sheet.getByRole("radio", { name: OPTION_OFF, exact: true }).click();
-  await expect(sheet).toBeHidden();
-  await expect(page.getByTestId("heads-up-value")).toHaveText(OPTION_OFF);
+  await (await hydrated(button(OPTION_OFF))).click();
   await expect.poll(stored).toBe(0);
+  await expect(button(OPTION_OFF)).toHaveAttribute("aria-pressed", "true");
+  await expect(timing).not.toContainText("Heads-up");
+  await expect(timing).toContainText("Follow-up");
 });

@@ -54,7 +54,7 @@ test("calculate with comma decimals, save a mixture for a cycle peptide, and reo
   await signInAs(page, APP_ORIGIN, RESEARCHER.email);
   await expect(page).toHaveURL(`${APP_ORIGIN}/app/today`);
   await page.goto(`${APP_ORIGIN}/app/calculator`);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Calculator");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Vial calculator");
   // The calculator belongs to Cycles in the design v3 shell (a cycle's mix row links to it).
   await expect(page.getByRole("navigation", { name: "Main" }).locator('[aria-current="page"]')).toHaveText("Cycles");
   await expect(page.getByText("None yet. Save one above to reuse it in reminders.")).toBeVisible();
@@ -79,6 +79,22 @@ test("calculate with comma decimals, save a mixture for a cycle peptide, and reo
   await expect(page.getByTestId("calc-volume")).toHaveText("0.109375");
   await expect(page.getByText("1 mL syringes are lined every 2 units")).toBeVisible();
   await expect(page.getByRole("alert").filter({ hasText: "Flagged" })).toContainText("10.9375 units falls between the 10 and 12 lines");
+
+  // Changing the displayed mass unit keeps the result exact in both directions.
+  await page.getByRole("button", { name: "mcg", exact: true }).click();
+  const mcg = page.getByLabel("Intended dose (mcg) · entered by you");
+  await expect(mcg).toHaveValue("350");
+  await expect(page.getByTestId("calc-units")).toHaveText("10.9375");
+  await mcg.fill("1,000");
+  await expect(page.getByTestId("calc-units")).toHaveCount(0);
+  await expect(page.getByRole("main").getByRole("alert")).toContainText("Enter your intended dose in mcg.");
+  await mcg.fill("320");
+  await expect(page.getByTestId("calc-units")).toHaveText("10");
+  await page.getByRole("button", { name: "mg", exact: true }).click();
+  const mg = page.getByLabel("Intended dose (mg) · entered by you");
+  await expect(mg).toHaveValue("0.32");
+  await mg.fill("0,35");
+  await expect(page.getByTestId("calc-units")).toHaveText("10.9375");
 
   // 0.5 mL syringe: its lines are every 1 unit.
   await page.getByRole("button", { name: /^0\.5 mL/ }).click();
@@ -123,7 +139,7 @@ test("the calculator works at phone width", async ({ page }) => {
   await signInAs(page, APP_ORIGIN, RESEARCHER.email);
   await expect(page).toHaveURL(`${APP_ORIGIN}/app/today`);
   await page.goto(`${APP_ORIGIN}/app/calculator?plan=${planId}`);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Calculator");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Vial calculator");
   // The bottom tab bar, with Cycles (which owns the calculator) current.
   await expect(page.locator(".app-tabbar [aria-current='page']")).toContainText("Cycles");
   const dose = await hydrated(page.getByLabel("Intended dose (mg) · entered by you"));

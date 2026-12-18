@@ -27,7 +27,13 @@ const card = (page: Page, name: string) => page.getByTestId("template-card").fil
 const toast = (page: Page) => page.locator('[data-slot="toast"]');
 
 async function seedPeptide(name: string) {
-  const [row] = await ok(serviceClient().from("peptides").insert({ name, information: `[Supplied information for ${name}]`, available: true }).select("id"), name);
+  const [row] = await ok(
+    serviceClient()
+      .from("peptides")
+      .insert({ name, information: `[Supplied information for ${name}]`, available: true })
+      .select("id"),
+    name,
+  );
   return row.id as string;
 }
 
@@ -52,9 +58,10 @@ async function expectResearcher(page: Page, id: string, name: string, visible: b
 }
 
 for (const [device, viewport] of Object.entries(VIEWPORTS)) {
-  const laptop = device === "laptop";
-
-  test(`${device}: a draft is hidden from researchers until published, and hidden again when moved back to draft`, async ({ page, browser }) => {
+  test(`${device}: a draft is hidden from researchers until published, and hidden again when moved back to draft`, async ({
+    page,
+    browser,
+  }) => {
     test.setTimeout(120_000);
     await page.setViewportSize(viewport);
     const peptide = unique("Drafts peptide");
@@ -67,16 +74,16 @@ for (const [device, viewport] of Object.entries(VIEWPORTS)) {
     await page.goto(`${APP_ORIGIN}/admin/library/templates/new`);
     await expect(page.getByTestId("template-state-line")).toHaveText("New · not visible to researchers until published");
     await (await hydrated(page.getByTestId("template-name"))).fill(name);
-    await page.getByTestId(laptop ? "add-peptide" : "add-peptide-phone").click();
+    await page.getByTestId("add-peptide-phone").click();
     await page.getByTestId("peptide-picker").getByRole("button", { name: peptide, exact: true }).click();
     await expect(page.getByTestId("peptide-picker")).toHaveCount(0);
     await page.getByTestId("phase-dose").fill("250");
-    await page.getByTestId("phase-unit").selectOption("mcg");
+    await page.getByTestId("phase-unit").getByRole("button", { name: "mcg", exact: true }).click();
     await expect(page.getByTestId("builder-issues")).toHaveCount(0);
     await page.getByTestId("save-draft").click();
     await expect(toast(page)).toContainText(`Draft saved · ${name}. Researchers can't see it.`);
-    // Phone: back to the list; laptop: the new template's editor.
-    await expect(page).toHaveURL(laptop ? /\/admin\/library\/templates\/[0-9a-f-]{36}$/ : `${APP_ORIGIN}/admin/library/templates`);
+    // Saving returns to the list at every width.
+    await expect(page).toHaveURL(`${APP_ORIGIN}/admin/library/templates`);
     const [{ id, published_at }] = await ok(serviceClient().from("cycle_templates").select("id, published_at").eq("name", name), "stored");
     expect(published_at).toBeNull();
 
@@ -93,7 +100,7 @@ for (const [device, viewport] of Object.entries(VIEWPORTS)) {
     await expect(page.getByTestId("template-editor")).toHaveAttribute("data-state", "draft");
     await expect(page.getByTestId("template-state-line")).toHaveText("Draft · not visible to researchers");
     await expect(page.getByTestId("save-draft")).toHaveText("Save draft");
-    await expect(page.getByTestId("save-publish")).toHaveText(laptop ? "Publish" : "Save and publish");
+    await expect(page.getByTestId("save-publish")).toHaveText("Save and publish");
     await expect(page.getByTestId("move-to-draft")).toHaveCount(0);
     await shot(page, `editor-draft-footer-${device}`);
 
@@ -103,7 +110,9 @@ for (const [device, viewport] of Object.entries(VIEWPORTS)) {
     // Published: researchers see it.
     await (await hydrated(page.getByTestId("save-publish"))).click();
     await expect(toast(page)).toContainText(`${name} published. Researchers can see it now.`);
-    await expect.poll(async () => (await ok(serviceClient().from("cycle_templates").select("published_at").eq("id", id), "state"))[0].published_at).not.toBeNull();
+    await expect
+      .poll(async () => (await ok(serviceClient().from("cycle_templates").select("published_at").eq("id", id), "state"))[0].published_at)
+      .not.toBeNull();
     await expectResearcher(researcher, id, name, true);
 
     // The published editor: Move to draft and Save and publish; the list has no Draft tag.
@@ -121,7 +130,9 @@ for (const [device, viewport] of Object.entries(VIEWPORTS)) {
     // Moved back to draft: gone for researchers again.
     await (await hydrated(page.getByTestId("move-to-draft"))).click();
     await expect(toast(page)).toContainText(`Draft saved · ${name}. Researchers can't see it.`);
-    await expect.poll(async () => (await ok(serviceClient().from("cycle_templates").select("published_at").eq("id", id), "state"))[0].published_at).toBeNull();
+    await expect
+      .poll(async () => (await ok(serviceClient().from("cycle_templates").select("published_at").eq("id", id), "state"))[0].published_at)
+      .toBeNull();
     await page.goto(`${APP_ORIGIN}/admin/library/templates`);
     await expect(card(page, name).getByTestId("template-draft")).toHaveText("Draft");
     await expectResearcher(researcher, id, name, false);

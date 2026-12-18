@@ -293,6 +293,7 @@ describe("the supplies screen", () => {
     const low = lowView.inUse[0];
     expect(low).toMatchObject({ state: "Low (estimate)", tone: "warn", remaining: "300 mcg · 0.075 mL", tag: "Low", left: "300 mcg left" });
     expect(low.outlook).toBe("Less than the next planned dose (400 mcg, Sat Sep 26 · 08:00).");
+    expect(low.units).toEqual({ left: "7.5", total: "200" });
     expect(low.forecast).toBe("Less than the next 400 mcg dose");
     expect(lowView.lowCount).toBe(1);
     const empty = build([vial()], [deduction(1, "8", "8")]).inUse[0];
@@ -300,13 +301,14 @@ describe("the supplies screen", () => {
     expect(empty).toMatchObject({ tag: "Empty", left: "0 mg left" });
     const over = build([vial()], [deduction(1, "7.8", "8"), deduction(2, "0.4", "0.2")]).inUse[0];
     expect(over).toMatchObject({ state: "Estimate exceeds vial — check your records", tone: "alert", remaining: "0 mg · 200 mcg over", tag: "Over", left: "200 mcg over", remainingMg: "-0.2" });
+    expect(over.units).toBeNull();
     expect(over.history[0]).toMatchObject({ after: "200 mcg over", discrepancy: true });
   });
 
   it("says when a vial's mixture was deleted, and hides nothing it can't judge", () => {
     const view = build([vial()], [], true, []);
     // Still linked to a mixture id (it was deleted): in use, not unopened.
-    expect(view.inUse[0]).toMatchObject({ state: "Not mixed yet", outlook: null, mixLine: expect.stringContaining("was deleted") });
+    expect(view.inUse[0]).toMatchObject({ units: null, state: "Not mixed yet", outlook: null, mixLine: expect.stringContaining("was deleted") });
   });
 
   it("counts R7's corrections in the estimate, in the vial's order, and lists them in the history without a dose", () => {

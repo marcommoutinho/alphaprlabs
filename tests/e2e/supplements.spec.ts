@@ -1,20 +1,13 @@
-// V3 R13 Supplies · Supplements (design v3) on a laptop and a phone, light
-// and dark, against the real local Supabase. Laptop: read the supplied
-// guidance, turn tracking on, add a routine with the + (the prototype's
-// checks first), take it on Today (its answer is lost once, so the tap is
-// retried with the same request and one Taken is recorded), see it in
-// "Today · 1 of 1" and the Last 7 days grid, edit it (the Taken history keeps
-// what was taken), plan an end, and end it (kept under Ended). Phone: two
-// routines today, Taken from the list (the next one's button is primary), the
-// grid, a routine starting tomorrow, and tracking off. A researcher without
-// any cycle uses it; nothing touches peptide stock. Days are America/Toronto days.
+// Signal supplements against local Supabase, in America/Toronto.
+// Cover supplied guidance, tracking, adding and editing routines, the
+// daily rail, a retried Taken on Today, history, and ending a routine.
 import { expect, test, type Page } from "@playwright/test";
 import { APP_ORIGIN, SERVER_ORIGIN } from "../../playwright.config";
 import { SAVE_FAILED_MESSAGE } from "../../src/lib/app/save";
 import { addDays } from "../../src/lib/cycles/rules";
 import { formatMonthDay } from "../../src/lib/format";
 import { checkInDay } from "../../src/lib/progress/rules";
-import { AMOUNT_REQUIRED, GUIDANCE_NOTE, NAME_REQUIRED, NO_ROUTINES, TRACKING_OFF } from "../../src/lib/supplements/rules";
+import { AMOUNT_REQUIRED, GUIDANCE_NOTE, NAME_REQUIRED, NO_ROUTINES } from "../../src/lib/supplements/rules";
 import { NO_CYCLES_BODY, NO_CYCLES_BODY_SUPPLEMENTS } from "../../src/lib/supplements/view";
 import { tag } from "../support/cycles";
 import { ensureAccount, hydrated, ok, serviceClient, signedInClient, signInAs, uniqueEmail } from "../support/local-supabase";
@@ -49,26 +42,26 @@ test.describe("laptop, light", () => {
     // No cycle: the header is today in Toronto (the app's zone), and the prototype's empty note.
     const torontoToday = new Intl.DateTimeFormat("en-US", { timeZone: "America/Toronto", weekday: "short", month: "short", day: "numeric" }).format(new Date());
     await expect(page.getByTestId("today-date")).toHaveAttribute("title", "America/Toronto");
-    await expect(page.getByTestId("today-date")).toHaveText(torontoToday);
+    await expect(page.getByTestId("today-date")).toContainText(torontoToday);
     await expect(page.getByTestId("today-empty-body")).toHaveText(NO_CYCLES_BODY);
 
     // R13: the supplied guidance; nothing tracked until turned on and a routine exists.
     await page.goto(`${APP_ORIGIN}/app/supplements`);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Supplies");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Supplements");
     await expect(page.getByRole("link", { name: "Supplements" }).first()).toHaveAttribute("aria-current", "page");
     const supplied = page.getByTestId("guidance");
     await expect(supplied).toContainText(`Supplements A ${t}`);
     await expect(supplied).toContainText(guidance);
     await expect(page.getByText(GUIDANCE_NOTE)).toBeVisible();
-    await expect(page.getByTestId("supplements-off")).toContainText(TRACKING_OFF);
+    await expect(page.getByTestId("supplements-off")).toContainText("Supplements are hidden while this is off. Records are kept.");
     await (await hydrated(page.getByTestId("supplements-off").getByRole("button", { name: "Turn on" }))).click();
     await expect(page.getByTestId("supplements-today-empty")).toHaveText(NO_ROUTINES);
-    // The switch lives on Me › Tracking (V4); Supplies links there while tracking is on.
-    await expect(page.getByTestId("tracking-note")).toContainText("Turn it off in Me › Tracking.");
+
+    await expect(page.getByRole("switch", { name: "Supplement tracking" })).toBeChecked();
     await expect(page.getByTestId("supplements-grid")).toHaveCount(0);
 
-    // The + adds a routine: the prototype's checks, then the routine (a decimal comma works; grouping doesn't).
-    await (await hydrated(page.getByTestId("supplies-add-laptop"))).click();
+    // Add supplement creates a routine: the prototype's checks, then the routine (a decimal comma works; grouping doesn't).
+    await (await hydrated(page.getByTestId("supplies-add"))).click();
     const add = page.getByRole("dialog", { name: "Add routine" });
     await expect(add.getByLabel("Start")).toHaveValue(today);
     await add.getByTestId("routine-submit").click();
@@ -104,7 +97,7 @@ test.describe("laptop, light", () => {
     await expect(row).toContainText(`12:00 AM${name} · 2000 IU`);
     // Still no cycle: the same header, and the note no longer says nothing is due.
     await expect(page.getByTestId("today-date")).toHaveAttribute("title", "America/Toronto");
-    await expect(page.getByTestId("today-date")).toHaveText(torontoToday);
+    await expect(page.getByTestId("today-date")).toContainText(torontoToday);
     await expect(page.getByTestId("today-empty-body")).toHaveText(NO_CYCLES_BODY_SUPPLEMENTS);
     let lost = 0;
     await page.route(/\/app\/today$/, async (route) => {
@@ -254,7 +247,7 @@ test.describe("phone, dark", () => {
     await expect(cells(grid.last()).last()).toHaveAttribute("data-cell", "later");
     await expect(page.getByRole("table", { name: "Supplements taken in the last 7 days" }).getByRole("columnheader", { name: today })).toBeVisible();
 
-    // The round + adds one starting tomorrow: listed, not today.
+    // Add supplement adds one starting tomorrow: listed, not today.
     await page.getByTestId("supplies-add").click();
     const add = page.getByRole("dialog", { name: "Add routine" });
     await add.getByLabel("Name").fill("Creatine");
@@ -271,17 +264,12 @@ test.describe("phone, dark", () => {
     await expect(grid).toHaveCount(2);
     expect(await noSideScroll(page)).toBe(true);
 
-    // Tracking off, from Me › Tracking: the lists go (nothing deleted), the guidance stays.
-    await page.getByTestId("tracking-note").getByRole("link", { name: "Me › Tracking" }).click();
-    await expect(page).toHaveURL(`${APP_ORIGIN}/app/me`);
-    await expect(page.getByTestId("me-supplements-value")).toHaveText(/^\d+ routines?$/);
-    await (await hydrated(page.getByTestId("me-supplements"))).click();
-    const tracking = page.getByRole("dialog", { name: "Supplements" });
-    await tracking.getByRole("switch", { name: "Track supplements" }).click();
-    await expect(tracking.getByRole("switch", { name: "Track supplements" })).not.toBeChecked();
-    await expect(page.getByTestId("me-supplements-value")).toHaveText("Off");
-    await page.goto(`${APP_ORIGIN}/app/supplements`);
-    await expect(page.getByTestId("supplements-off")).toContainText(TRACKING_OFF);
+    // The switch is now on this page. Turning it off hides the records without deleting them.
+    const tracking = page.getByRole("switch", { name: "Supplement tracking" });
+    await expect(tracking).toBeChecked();
+    await tracking.click();
+    await expect(tracking).not.toBeChecked();
+    await expect(page.getByTestId("supplements-off")).toContainText("Supplements are hidden while this is off. Records are kept.");
     await expect(rows).toHaveCount(0);
     await expect(page.getByTestId("routine-card")).toHaveCount(0);
     await expect(page.getByTestId("guidance")).toBeVisible();

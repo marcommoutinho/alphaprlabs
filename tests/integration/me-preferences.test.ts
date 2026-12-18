@@ -41,7 +41,7 @@ const save = (
 ) => db[who].rpc("save_account_preferences", { p_request_key: key, p_request_hash: hash, ...args });
 
 describe("account preferences", () => {
-  it("default to a 100-unit syringe, lb, the device's appearance and a 15-minute heads-up until saved", async () => {
+  it("default to a 100-unit syringe, lb, Volt and a 15-minute heads-up until saved", async () => {
     expect(await getPreferences(db.sam, id.sam)).toEqual(DEFAULT_PREFERENCES);
     expect(DEFAULT_PREFERENCES).toEqual({ defaultSyringe: 100, weightUnit: "lb", appearance: null, headsUpMinutes: 15 });
     // No row is created by reading.
@@ -56,11 +56,11 @@ describe("account preferences", () => {
       { weight_unit: "lb", heads_up_minutes: 15 },
     ]);
     await savePreferences(db.riley, randomUUID(), { weightUnit: "kg" });
-    await savePreferences(db.riley, randomUUID(), { appearance: "dark" });
+    await savePreferences(db.riley, randomUUID(), { appearance: "aurora" });
     await savePreferences(db.riley, randomUUID(), { headsUpMinutes: 0 });
-    expect(await getPreferences(db.riley, id.riley)).toEqual({ defaultSyringe: 30, weightUnit: "kg", appearance: "dark", headsUpMinutes: 0 });
-    await savePreferences(db.riley, randomUUID(), { appearance: "system" });
-    expect((await getPreferences(db.riley, id.riley)).appearance).toBe("system");
+    expect(await getPreferences(db.riley, id.riley)).toEqual({ defaultSyringe: 30, weightUnit: "kg", appearance: "aurora", headsUpMinutes: 0 });
+    await savePreferences(db.riley, randomUUID(), { appearance: "orchid" });
+    expect((await getPreferences(db.riley, id.riley)).appearance).toBe("orchid");
     for (const headsUpMinutes of [60, 30, 15] as const) {
       expect((await savePreferences(db.riley, randomUUID(), { headsUpMinutes })).kind).toBe("saved");
       expect((await getPreferences(db.riley, id.riley)).headsUpMinutes).toBe(headsUpMinutes);
@@ -76,7 +76,7 @@ describe("account preferences", () => {
     expect(await savePreferences(db.riley, key, patch)).toEqual({
       kind: "saved",
       replayed: true,
-      preferences: { defaultSyringe: 50, weightUnit: "kg", appearance: "system", headsUpMinutes: 15 },
+      preferences: { defaultSyringe: 50, weightUnit: "kg", appearance: "orchid", headsUpMinutes: 15 },
     });
     expect((await getPreferences(db.riley, id.riley)).defaultSyringe).toBe(100);
     // The same key with another patch, or from another account, is refused.
@@ -91,6 +91,9 @@ describe("account preferences", () => {
       { p_weight_unit: "st" },
       { p_weight_unit: "KG" },
       { p_appearance: "sepia" },
+      { p_appearance: "system" },
+      { p_appearance: "light" },
+      { p_appearance: "dark" },
       { p_heads_up_minutes: 45 },
       { p_heads_up_minutes: -15 },
       {},

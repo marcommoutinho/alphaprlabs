@@ -1,300 +1,166 @@
 "use client";
 
-import { ChevronDown } from "lucide-react";
-import { Button } from "@/components/alpha/button";
-import { Field, NumberInput, TextInput } from "@/components/alpha/field";
-import { Segmented } from "@/components/alpha/segmented";
-import { clock12, massLabel, mgFromUnit, shortDate } from "@/lib/alpha/format";
+import { clock12, type MassUnit, massLabel, mgFromUnit, shortDate } from "@/lib/alpha/format";
 import { isPositiveDecimal } from "@/lib/calculator/decimal";
-import { type BuilderPhase, type BuilderPlan, endsBefore, type Frequency, mixReading, phaseNames, previewPhases } from "@/lib/cycles/builder";
-import { type AxisLabel, dateRange, daysLabel, laneBars, monthDay, plusDays } from "@/lib/cycles/geometry";
-import type { Weekday } from "@/lib/schedule/engine";
-import { isLocalDate } from "@/lib/schedule/zone";
-import { cn } from "@/lib/utils";
-import { AxisRow, CardLane } from "../lanes";
+import { type BuilderPhase, type BuilderPlan, endBefore, endsBefore, type Frequency, mixReading, phaseNames } from "@/lib/cycles/builder";
+import { daysLabel, plusDays } from "@/lib/cycles/geometry";
+import { isLocalTime } from "@/lib/schedule/zone";
 
-const FREQUENCIES = [
-  { value: "daily", label: "Daily" },
-  { value: "weekdays", label: "Weekdays" },
-  { value: "every", label: "Every N days" },
+const WEEK = [
+  [1, "Mon"], [2, "Tue"], [3, "Wed"], [4, "Thu"], [5, "Fri"], [6, "Sat"], [0, "Sun"],
 ] as const;
 
-/** Mon … Sun. */
-const WEEK: { day: Weekday; label: string }[] = [
-  { day: 1, label: "Mon" },
-  { day: 2, label: "Tue" },
-  { day: 3, label: "Wed" },
-  { day: 4, label: "Thu" },
-  { day: 5, label: "Fri" },
-  { day: 6, label: "Sat" },
-  { day: 0, label: "Sun" },
-];
-
-const whole = (text: string): number | null => (/^\s*\d{1,5}\s*$/.test(text) ? Number(text.trim()) : null);
-
-/** "daily", "Mon, Wed, Fri", "every 3 days". */
-function frequencyWords(phase: BuilderPhase): string {
-  if (phase.frequency === "daily") return "daily";
-  if (phase.frequency === "every") return `every ${phase.every || "N"} days`;
-  const days = WEEK.filter((w) => phase.days.includes(w.day)).map((w) => w.label);
-  return days.length ? days.join(", ") : "no weekdays";
+function timeShift(value: string, amount: number) {
+  const [hour, minute] = value.split(":").map(Number);
+  const total = (hour * 60 + minute + amount + 1440) % 1440;
+  return [Math.floor(total / 60), total % 60].map((n) => String(n).padStart(2, "0")).join(":");
 }
 
-/** "Days 1–56 · Sep 1 – Oct 26" once the start day and length are whole numbers. */
-function span(phase: BuilderPhase, start: string, dates = true): string {
-  const [day, length] = [whole(phase.day), whole(phase.length)];
-  if (day === null || length === null || day < 1 || length < 1) return "Set its days";
-  const text = daysLabel(day, day + length - 1);
-  if (!dates || !isLocalDate(start)) return text;
-  return `${text} · ${dateRange(plusDays(start, day - 1), plusDays(start, day + length - 2))}`;
+function validDay(day: string) {
+  return /^\d{1,5}$/.test(day) && Number(day) > 0;
 }
 
-/**
- * R4c Schedule and dates (one peptide): the cycle's start and length, the
- * peptide's lane (redrawn as you edit), then its phases and breaks as
- * blocks, one open for editing (2 px `ink` border), the others collapsed.
- * One dose time per phase (Marco): no second daily time.
- */
-export function StepSchedule({
-  plan,
-  name,
-  start,
-  startLocked,
-  totalDays,
-  effective,
-  expanded,
-  onExpand,
-  onStart,
-  onPhase,
-  onRemove,
-}: {
+export function StepSchedule({ plan, name, start, effective, totalDays, onChange, onRemove, onUnit }: {
   plan: BuilderPlan;
   name: string;
   start: string;
-  startLocked: boolean;
-  /** The cycle's length so far (every peptide). */
-  totalDays: number;
-  /** While editing: the first date changes apply from (a started phase ends the day before at the earliest). */
   effective: string | null;
-  expanded: string | null;
-  onExpand: (key: string | null) => void;
-  onStart: (start: string) => void;
-  onPhase: (key: string, patch: Partial<BuilderPhase>) => void;
+  totalDays: number;
+  onChange: (phases: BuilderPhase[]) => void;
   onRemove: (key: string) => void;
+  onUnit: (unit: MassUnit) => void;
 }) {
   const names = phaseNames(plan.phases);
   const total = Math.max(1, totalDays);
-  const bars = laneBars(previewPhases(plan, start), start, total);
-  const end = isLocalDate(start) && totalDays > 0 ? plusDays(start, totalDays - 1) : null;
-  const labels: AxisLabel[] = [];
-  if (totalDays > 0) {
-    labels.push({ text: "Day 1", percent: 0, align: "start" });
-    for (const bar of bars) {
-      const percent = ((bar.from - 1) / total) * 100;
-      if (bar.from > 1 && labels.every((label) => Math.abs(label.percent - percent) >= 9) && percent <= 88) labels.push({ text: String(bar.from), percent, align: "center" });
-    }
-    if (total > 1) labels.push({ text: String(total), percent: 100, align: "end" });
+  const phases = plan.phases;
+  const patch = (index: number, update: Partial<BuilderPhase>) =>
+    onChange(phases.map((phase, i) => i === index ? { ...phase, ...update } : phase));
+
+  // The +/- buttons move a shared boundary. Respect explicit gaps and never
+  // move the start of a phase with recorded history.
+  function adjust(index: number, by: number) {
+    const current = phases[index];
+    const next = phases[index + 1];
+    const shared = next?.lock === null && Number(current.day) + Number(current.length) === Number(next.day);
+    const changed = [...phases];
+    changed[index] = { ...current, length: String(Number(current.length) + by) };
+    if (shared) changed[index + 1] = { ...next, day: String(Number(next.day) + by), length: String(Number(next.length) - by) };
+    onChange(changed);
   }
 
   return (
     <>
-      <div className="mx-3 mt-3.5 grid grid-cols-2 rounded-group border border-line bg-surface laptop:mx-0">
-        <label className="px-4 py-3">
-          <span className="block text-[12px] text-ink-3">Starts</span>
-          <input
-            type="date"
-            value={start}
-            readOnly={startLocked}
-            onChange={(e) => onStart(e.target.value)}
-            aria-label="Cycle starts"
-            className="mt-1 w-full bg-transparent font-mono text-base font-semibold text-ink outline-none read-only:text-ink-2"
-          />
-          {isLocalDate(start) ? <span className="block text-[12px] text-ink-3">{shortDate(start)}</span> : null}
-        </label>
-        <div className="border-l border-line px-4 py-3">
-          <div className="text-[12px] text-ink-3">Length</div>
-          <div className="mt-1 font-mono text-base font-semibold" data-testid="cycle-length">
-            {totalDays} {totalDays === 1 ? "day" : "days"}
-          </div>
-          {end ? <div className="text-[12px] text-ink-3">Ends {monthDay(end)}</div> : null}
-        </div>
-      </div>
-
-      <div className="mx-5 mt-4 laptop:mx-0" data-testid="lane-preview">
-        <CardLane bars={bars} todayPercent={null} height={10} />
-        <AxisRow labels={labels} className="mt-1.5" />
-      </div>
-
-      <ol className="mx-3 mt-3 flex flex-col gap-2 laptop:mx-0" aria-label={`${name} phases`}>
-        {plan.phases.map((phase, i) => (
-          <li key={phase.key} data-testid="builder-phase" data-kind={phase.kind}>
-            {expanded === phase.key && phase.lock !== "ended" ? (
-              <PhaseCard
-                phase={phase}
-                title={names[i]}
-                plan={plan}
-                start={start}
-                effective={effective}
-                onChange={(patch) => onPhase(phase.key, patch)}
-                onRemove={() => onRemove(phase.key)}
-                onClose={() => onExpand(null)}
-              />
-            ) : (
-              <button
-                type="button"
-                onClick={() => (phase.lock === "ended" ? undefined : onExpand(phase.key))}
-                aria-expanded={false}
-                aria-disabled={phase.lock === "ended" || undefined}
-                className={cn(
-                  "flex w-full items-center gap-2.5 rounded-[16px] px-4 py-3 text-left",
-                  phase.kind === "break" ? "border border-dashed border-ink-3" : "border border-line bg-surface",
-                  phase.lock === "ended" && "cursor-default opacity-70",
-                )}
-              >
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-baseline justify-between gap-2">
-                    <span className="flex items-center gap-2 text-base font-semibold">
-                      {names[i]}
-                      {phase.lock === "ended" ? <span className="text-[12px] font-normal text-ink-3">Done</span> : null}
-                      {phase.lock === "started" && effective && endsBefore(phase, start, effective) ? (
-                        <span className="text-[12px] font-normal text-ink-3" data-slot="ending">
-                          Ends {shortDate(plusDays(effective, -1))}
-                        </span>
-                      ) : null}
-                    </span>
-                    <span className="font-mono text-[13px] font-medium text-ink-2">
-                      {phase.kind === "break" ? `${span(phase, start, false)} · ${phase.length || "?"} days` : span(phase, start, false)}
-                    </span>
-                  </span>
-                  {phase.kind === "active" ? (
-                    <span className="mt-0.5 block text-[13px] text-ink-2">
-                      {isPositiveDecimal(mgFromUnit(phase.dose, plan.unit)) ? massLabel(mgFromUnit(phase.dose, plan.unit)) : "No dose yet"} · {frequencyWords(phase)} · {clock12(phase.time)}
-                    </span>
-                  ) : null}
-                </span>
-                {phase.lock === "ended" ? null : <ChevronDown className="size-[18px] shrink-0 text-ink-3" aria-hidden />}
-              </button>
-            )}
-          </li>
+      <div className="zpb relative" data-testid="lane-preview" aria-hidden>
+        {phases.map((phase) => validDay(phase.day) && validDay(phase.length) && (
+          <i key={phase.key} className={phase.kind === "break" ? "o" : undefined}
+            style={{ position: "absolute", height: "100%", left: `${(Number(phase.day) - 1) / total * 100}%`, width: `calc(${Number(phase.length) / total * 100}% - 2px)` }} />
         ))}
+      </div>
+      <ol aria-label={`${name} phases`}>
+        {phases.map((phase, index) => {
+          const next = phases[index + 1];
+          const started = phase.lock === "started";
+          const ending = started && !!effective && endsBefore(phase, start, effective);
+          const minimum = started ? Number(endBefore(phase, start, effective)?.length ?? 1) : 1;
+          const valid = validDay(phase.day) && validDay(phase.length);
+          const span = valid ? daysLabel(Number(phase.day), Number(phase.day) + Number(phase.length) - 1) : "Set its days";
+          const boundary = Number(phase.day) + Number(phase.length);
+          const canGrow = !next || boundary < Number(next.day) || (boundary === Number(next.day) && next.lock === null && Number(next.length) > 1);
+          const mg = mgFromUnit(phase.dose, plan.unit);
+          const reading = phase.kind === "active" ? mixReading(plan.mix, mg) : null;
+          const set = (change: Partial<BuilderPhase>) => patch(index, change);
+          const title = names[index];
+          const validTime = isLocalTime(phase.time);
+          return (
+            <li className="zphs" key={phase.key} data-testid="builder-phase" data-kind={phase.kind} aria-label={title}>
+              {phase.lock === "ended" ? (
+                <div className="zr">
+                  <span className="nm"><b>{title} · {span}</b>
+                    {phase.kind === "active" && isPositiveDecimal(mg) && <small>{massLabel(mg)} · {clock12(phase.time)}</small>}
+                  </span>
+                  <span className="v">Done</span>
+                </div>
+              ) : (
+                <section aria-label={title} data-testid="phase-editor">
+                  <div className="r1">
+                    <b data-slot="span">{phase.kind === "break" && "Break · "}{span}</b>
+                    <span className="zn">
+                      <button aria-label="Shorter" disabled={!valid || Number(phase.length) <= minimum} onClick={() => adjust(index, -1)}>−</button>
+                      <button aria-label="Longer" disabled={!valid || !canGrow} onClick={() => adjust(index, 1)}>+</button>
+                    </span>
+                    {!started && phases.length > 1 && (
+                      <button className="zi" onClick={() => onRemove(phase.key)} aria-label={phase.kind === "break" ? "Remove break" : "Remove phase"}>×</button>
+                    )}
+                  </div>
+                  {started && effective && (
+                    <p className="zld" data-testid={ending ? "phase-ending" : undefined}>
+                      {ending ? `Ends ${shortDate(plusDays(effective, -1))}` : `Changes apply from ${shortDate(effective)}.`}
+                    </p>
+                  )}
+                  {phase.kind === "active" && (
+                    <>
+                      <div className="r2">
+                        <label className="zf">
+                          <span>Amount ({plan.unit})</span>
+                          <input inputMode="decimal" value={phase.dose} onChange={(e) => set({ dose: e.target.value })} />
+                        </label>
+                        <select className="zp" aria-label="Frequency" value={phase.frequency} onChange={(e) => set({ frequency: e.target.value as Frequency })}>
+                          <option value="daily">Daily</option>
+                          <option value="every">Every N days</option>
+                          <option value="weekdays">Weekdays</option>
+                        </select>
+                        <span className="zn">
+                          <button aria-label="Earlier" disabled={!validTime} onClick={() => set({ time: timeShift(phase.time, -15) })}>−</button>
+                          <label className="relative">
+                            <b>{validTime ? clock12(phase.time) : "Time"}</b>
+                            <input type="time" className="cycle-native" aria-label="Time" value={phase.time} onChange={(e) => set({ time: e.target.value })} />
+                          </label>
+                          <button aria-label="Later" disabled={!validTime} onClick={() => set({ time: timeShift(phase.time, 15) })}>+</button>
+                        </span>
+                      </div>
+                      {reading && <p className="zld">{reading.display.units} units on the {plan.mix.syringe}-unit syringe</p>}
+                      {phase.frequency === "every" && (
+                        <label className="zf">
+                          <span>Every (days)</span>
+                          <input inputMode="numeric" value={phase.every} onChange={(e) => set({ every: e.target.value })} />
+                        </label>
+                      )}
+                      {phase.frequency === "weekdays" && (
+                        <div className="zq mt-2" role="group" aria-label="Weekdays">
+                          {WEEK.map(([day, label]) => {
+                            const on = phase.days.includes(day);
+                            return <button key={day} aria-pressed={on} onClick={() => set({ days: on ? phase.days.filter((x) => x !== day) : [...phase.days, day].sort((a, b) => a - b) })}>{label}</button>;
+                          })}
+                        </div>
+                      )}
+                    </>
+                  )}
+                  <details>
+                    <summary className="zlk">{phase.kind === "active" ? "Days and units" : "Days"}</summary>
+                    <div className="zf2">
+                      <label className="zf"><span>Starts on day</span>
+                        <input inputMode="numeric" value={phase.day} readOnly={started} onChange={(e) => set({ day: e.target.value })} />
+                      </label>
+                      <label className="zf"><span>Length (days)</span>
+                        <input inputMode="numeric" value={phase.length} onChange={(e) => set({ length: e.target.value })} />
+                      </label>
+                    </div>
+                    {phase.kind === "active" && (
+                      <div className="zrow">
+                        <small>Dose unit</small>
+                        <div className="zq" role="group" aria-label="Dose unit">
+                          {(["mg", "mcg"] as const).map((unit) => <button key={unit} aria-pressed={plan.unit === unit} onClick={() => onUnit(unit)}>{unit}</button>)}
+                        </div>
+                      </div>
+                    )}
+                    {started && !ending && <button className="zp d" onClick={() => onRemove(phase.key)}>End it now</button>}
+                  </details>
+                </section>
+              )}
+            </li>
+          );
+        })}
       </ol>
     </>
-  );
-}
-
-function PhaseCard({
-  phase,
-  title,
-  plan,
-  start,
-  effective,
-  onChange,
-  onRemove,
-  onClose,
-}: {
-  phase: BuilderPhase;
-  title: string;
-  plan: BuilderPlan;
-  start: string;
-  effective: string | null;
-  onChange: (patch: Partial<BuilderPhase>) => void;
-  onRemove: () => void;
-  onClose: () => void;
-}) {
-  const mg = mgFromUnit(phase.dose, plan.unit);
-  const reading = phase.kind === "active" ? mixReading(plan.mix, mg) : null;
-  const started = phase.lock === "started";
-  // Ended with "End it now": its last day is the one before the edit applies.
-  const ending = started && effective !== null && endsBefore(phase, start, effective);
-  return (
-    <section
-      aria-label={title}
-      className={cn("flex flex-col gap-3 rounded-group px-4 py-3.5", phase.kind === "break" ? "border-2 border-dashed border-ink" : "border-2 border-ink bg-surface")}
-      data-testid="phase-editor"
-    >
-      <div className="flex items-baseline justify-between gap-2">
-        <button type="button" onClick={onClose} className="text-base font-semibold" aria-expanded>
-          {title}
-        </button>
-        <span className="font-mono text-[13px] font-medium text-ink-2" data-slot="span">
-          {span(phase, start)}
-        </span>
-      </div>
-      {ending ? (
-        <p className="text-[13px] text-ink-2" data-testid="phase-ending">
-          Ends {shortDate(plusDays(effective!, -1))}: nothing is planned after that, and its doses so far stay in the history.
-        </p>
-      ) : started ? (
-        <p className="text-[13px] text-ink-2">
-          Under way, so its start stays.{effective ? ` Changes apply from ${shortDate(effective)}.` : ""}
-        </p>
-      ) : null}
-      <div className="grid grid-cols-2 gap-2.5">
-        <Field label="Starts on day">
-          <TextInput compact mono inputMode="numeric" value={phase.day} readOnly={started} onChange={(e) => onChange({ day: (e.target as HTMLInputElement).value })} />
-        </Field>
-        <Field label="Length (days)">
-          <TextInput compact mono inputMode="numeric" value={phase.length} onChange={(e) => onChange({ length: (e.target as HTMLInputElement).value })} />
-        </Field>
-      </div>
-      {phase.kind === "active" ? (
-        <>
-          <Field label="Dose" description={reading ? `${reading.display.units} units on the ${plan.mix.syringe}-unit syringe` : undefined}>
-            <NumberInput value={phase.dose} onChange={(e) => onChange({ dose: (e.target as HTMLInputElement).value })} unit={plan.unit} className="h-12" />
-          </Field>
-          <Segmented<Frequency>
-            aria-label="Frequency"
-            value={phase.frequency}
-            onValueChange={(frequency) => onChange({ frequency })}
-            options={FREQUENCIES}
-          />
-          {phase.frequency === "weekdays" ? (
-            <div role="group" aria-label="Weekdays" className="grid grid-cols-7 gap-1">
-              {WEEK.map((w) => {
-                const on = phase.days.includes(w.day);
-                return (
-                  <button
-                    key={w.day}
-                    type="button"
-                    aria-pressed={on}
-                    onClick={() => onChange({ days: on ? phase.days.filter((d) => d !== w.day) : [...phase.days, w.day].sort((a, b) => a - b) })}
-                    className={cn("h-11 rounded-[10px] text-[14px]", on ? "bg-ink font-semibold text-surface" : "border border-line bg-surface")}
-                  >
-                    {w.label}
-                  </button>
-                );
-              })}
-            </div>
-          ) : null}
-          {phase.frequency === "every" ? (
-            <Field label="Every">
-              <NumberInput inputMode="numeric" value={phase.every} onChange={(e) => onChange({ every: (e.target as HTMLInputElement).value })} unit="days" className="h-12" />
-            </Field>
-          ) : null}
-          <label className="flex items-center justify-between gap-3">
-            <span className="text-[15px] text-ink-2">Time</span>
-            <input
-              type="time"
-              value={phase.time}
-              onChange={(e) => onChange({ time: e.target.value })}
-              aria-label="Time"
-              className="h-11 rounded-[12px] border border-line bg-paper px-3.5 font-mono text-base font-semibold text-ink laptop:text-[15px]"
-            />
-          </label>
-        </>
-      ) : null}
-      <div className="flex justify-between gap-2">
-        {ending ? (
-          <span />
-        ) : (
-          <Button type="button" variant="destructive-text" size="sm" onClick={onRemove}>
-            {started ? "End it now" : phase.kind === "break" ? "Remove break" : "Remove phase"}
-          </Button>
-        )}
-        <Button type="button" variant="soft" size="sm" onClick={onClose}>
-          Done
-        </Button>
-      </div>
-    </section>
   );
 }

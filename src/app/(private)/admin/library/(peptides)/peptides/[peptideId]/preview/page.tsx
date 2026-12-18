@@ -35,7 +35,7 @@ export default async function PeptidePreviewPage({ params }: { params: Params })
 
   return (
     <div
-      className="fixed inset-0 z-[60] overflow-y-auto overscroll-contain bg-paper pt-[env(safe-area-inset-top)] pb-10 laptop:sticky laptop:top-0 laptop:z-auto laptop:h-dvh laptop:pt-0"
+      className="fixed inset-0 z-[60] mx-auto max-w-[430px] overflow-y-auto overscroll-contain bg-paper pt-[env(safe-area-inset-top)] pb-10 laptop:sticky laptop:top-0 laptop:z-auto laptop:h-dvh laptop:pt-0"
       data-testid="peptide-preview-pane"
     >
       <nav aria-label="Preview" className="flex h-11 items-center pl-1.5 text-[17px] text-signal-ink laptop:hidden">
@@ -44,20 +44,20 @@ export default async function PeptidePreviewPage({ params }: { params: Params })
           Edit
         </Link>
       </nav>
-      <div className="laptop:max-w-[760px] laptop:px-8 laptop:pt-6">
+      <div className="px-5">
         <Link href={back} className="hidden text-[14px] text-signal-ink laptop:block">
           ‹ Back to editing
         </Link>
-        <div className="mx-3 mt-1 flex items-start gap-2.5 rounded-now bg-sunken px-4 py-3 text-[14px] text-ink-2 laptop:mx-0 laptop:mt-3" data-testid="preview-banner">
+        <div className="bban" data-testid="preview-banner">
           <Eye className="mt-0.5 size-4 shrink-0" aria-hidden />
           <span>
             <span className="font-semibold text-ink">Preview as researcher.</span> {PREVIEW_NOTE[state]}
           </span>
         </div>
-        <header className="mt-4 px-5 laptop:px-0">
-          <div className="font-mono text-[13px] font-medium text-ink-3">{updatedLabel(entry.updatedAt)}</div>
+        <header className="mt-4">
+          <div className="kk">{updatedLabel(entry.updatedAt)}</div>
           {/* The pane sits beside the list's "Library" title, like the editor: a second-level heading. */}
-          <h2 className="mt-0.5 text-[34px] leading-[1.15] font-semibold tracking-[-0.03em] break-words">{entry.name}</h2>
+          <h2 className="zh mt-1">{entry.name}</h2>
           {state === "not-offered" ? (
             <p className="mt-2 flex flex-wrap items-center gap-2 text-[14px] text-ink-2">
               <Tag tone="outline">Not offered</Tag>

@@ -1,18 +1,6 @@
-// V3 R5 Progress (phone) and D3 (laptop), design v3, light and dark, against
-// the real local Supabase: a week of check-ins (a gap, an effect, a weight
-// on three days, written as the database owner since only today's can be
-// saved through the API) beside a cycle's doses; the feeling average and
-// change, the dose lane, the weight card, the tiles and the check-ins; check
-// in and edit today's from the screen (R6's sheet); a check-in with an effect,
-// a note and a weight beside a dose confirmed on Today, edited ("None" clears
-// the effect, the note cleared) while a second tab's stale edit is refused;
-// "No cycle"; a researcher
-// with no cycle and no measurements; and D3's Export CSV (owner-only: a
-// signed-out request gets nothing). The researchers never chose a weight
-// unit, so weights are entered and shown in lb (the default); the seeded
-// weights were entered in kg and are shown converted exactly, while the CSV
-// keeps each value in the unit it was entered in. Days are America/Toronto days. Cycles use
-// a fixed-offset zone where it is about 12:00 now (tests/support/noon).
+// Signal Progress against local Supabase. The fixture includes a gap and
+// three weight readings. Exercise the chart beside dose times, check-in
+// editing and stale writes, empty ranges, and the owner-only CSV export.
 import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
@@ -97,7 +85,7 @@ test.describe("phone, light", () => {
     const { email, A, cycleName, day } = await seed("phone");
     await openProgress(page, email);
     await expect(page.getByTestId("progress-header")).toContainText(cycleName);
-    await expect(page.getByLabel("Cycle").locator("option:checked")).toHaveText(cycleName);
+    await expect(page.getByLabel("Cycle", { exact: true }).locator("option:checked")).toHaveText(cycleName);
     await expect(page.getByRole("link", { name: "7 days" })).toHaveAttribute("aria-current", "page");
 
     // 3, 3, 4, –, 4, 5 and no check-in yet today: 3.8; the first 3 days (3.3) to the last 3 (4.5).
@@ -108,6 +96,17 @@ test.describe("phone, light", () => {
     await expect(now.getByTestId("feeling-change")).toContainText("first 3 days to last");
     // The cycle's lane: the dose taken, today's still to take.
     await expect(now.getByRole("img", { name: `${A}: 1 dose taken in this range` })).toBeVisible();
+
+    // Check-ins are at day centres. Dose ticks share the axis but retain their time within each day.
+    const chart = await now.getByTestId("feeling-chart").locator("svg").boundingBox();
+    const lane = now.getByTestId("dose-track").getByRole("img");
+    const laneBox = await lane.boundingBox();
+    expect(laneBox!.x).toBeCloseTo(chart!.x, 0);
+    expect(laneBox!.width).toBeCloseTo(chart!.width, 0);
+    const checkIn = await now.getByTestId("feeling-chart").locator("circle").nth(3).boundingBox();
+    const dose = await lane.locator("i").first().boundingBox();
+    const centres = Math.abs(checkIn!.x + checkIn!.width / 2 - (dose!.x + dose!.width / 2));
+    expect(centres).toBeLessThan(chart!.width / 12);
 
     const measure = page.getByTestId("measure-card");
     // 82.4 kg → 81.6 kg, shown in lb: 181.7 → 179.9.
@@ -174,7 +173,7 @@ test.describe("phone, light", () => {
     await expect(page.getByTestId("export-csv-phone")).toHaveAttribute("href", `/app/progress/export?from=${day(-6)}&to=${day(0)}`);
 
     // No cycle: the check-ins on their own, no lanes, no adherence.
-    await (await hydrated(page.getByLabel("Cycle"))).selectOption({ label: NO_CYCLE_OPTION });
+    await (await hydrated(page.getByLabel("Cycle", { exact: true }))).selectOption({ label: NO_CYCLE_OPTION });
     await expect(page).toHaveURL(`${APP_ORIGIN}/app/progress?range=7d&cycle=none`);
     await expect(page.getByTestId("progress-header")).toHaveText("Check-ins only");
     await expect(now.getByRole("img", { name: new RegExp(`^${A}:`) })).toHaveCount(0);
@@ -197,7 +196,7 @@ test.describe("phone, light", () => {
     // Confirm today's dose on Today.
     await signInAs(page, APP_ORIGIN, email);
     await expect(page).toHaveURL(`${APP_ORIGIN}/app/today`);
-    await (await hydrated(page.getByTestId("today-hero").getByRole("button", { name: "Taken", exact: true }))).click();
+    await (await hydrated(page.getByRole("button", { name: "Log " + A, exact: true }))).click();
     await expect(page.getByRole("status").filter({ hasText: `${A} · 400 mcg logged at ` })).toBeVisible();
     await page.goto(`${APP_ORIGIN}/app/progress?range=7d`);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Progress");
@@ -282,7 +281,7 @@ test.describe("phone, light", () => {
     expect(await noSideScroll(page)).toBe(true);
 
     // No cycle: the same check-in on its own, without the phase or doses.
-    await (await hydrated(page.getByLabel("Cycle"))).selectOption({ label: NO_CYCLE_OPTION });
+    await (await hydrated(page.getByLabel("Cycle", { exact: true }))).selectOption({ label: NO_CYCLE_OPTION });
     await expect(page).toHaveURL(`${APP_ORIGIN}/app/progress?range=7d&cycle=none`);
     await expect(todayRow.locator("[data-slot=feeling]")).toHaveText("3 · OK");
     await expect(todayRow).toContainText("Weight 181.6 lb");
@@ -299,7 +298,7 @@ test.describe("phone, dark", () => {
     await openProgress(page, email, "");
     expect(await paper(page)).not.toBe("rgb(242, 242, 238)");
     await expect(page.getByTestId("progress-header")).toHaveText("Check-ins only");
-    await expect(page.getByLabel("Cycle")).toHaveCount(0);
+    await expect(page.getByLabel("Cycle", { exact: true })).toHaveCount(0);
     await expect(page.getByTestId("feeling-label")).toHaveText("Feeling · 30-day average");
     await expect(page.getByTestId("feeling-average")).toHaveText("—");
     await expect(page.getByTestId("feeling-change")).toHaveText("No check-ins in this range");
@@ -329,24 +328,24 @@ test.describe("phone, dark", () => {
 test.describe("laptop, light", () => {
   test.use({ viewport: LAPTOP, colorScheme: "light" });
 
-  test("D3: the table, the cycle range and Export CSV of the researcher's own check-ins", async ({ page, browser }) => {
+  test("Phone layout at desktop width, the cycle range and Export CSV of the researcher's own check-ins", async ({ page, browser }) => {
     const { email, cycleName, day, today } = await seed("laptop");
     await openProgress(page, email);
     await expect(page.getByTestId("progress-header")).toContainText(cycleName);
-    // Two tiles on a laptop.
+    // The same check-in list fits the phone layout at wider widths.
     await expect(tile(page, "tile-adherence")).toBeVisible();
     await expect(tile(page, "tile-check-ins")).toBeVisible();
-    await expect(tile(page, "tile-effects")).toBeHidden();
-    const table = page.getByRole("table", { name: "Check-ins in this range" });
-    await expect(table.getByRole("columnheader")).toHaveText(["Date", "Feeling", "Unwanted", "Weight", "Note"]);
-    const rows = page.getByTestId("progress-table-row");
+    await expect(tile(page, "tile-skipped")).toBeVisible();
+    await expect(tile(page, "tile-effects")).toBeVisible();
+    const rows = page.getByTestId("progress-row");
     await expect(rows).toHaveCount(5);
-    await expect(rows.first().getByRole("cell")).toHaveText([/.+/, "5 · Great", "None", "179.9 lb", "Slept 8h, felt sharp"]);
-    await expect(page.locator(`[data-testid=progress-table-row][data-day="${day(-5)}"]`).getByRole("cell").nth(2)).toHaveText("Headache");
-    await expect(page.getByTestId("progress-row").first()).toBeHidden();
+    await expect(rows.first()).toContainText("5 · Great");
+    await expect(rows.first()).toContainText("179.9 lb");
+    await expect(rows.first()).toContainText("Slept 8h, felt sharp");
+    await expect(page.locator(`[data-testid=progress-row][data-day="${day(-5)}"]`)).toContainText("Headache");
 
     // Export CSV: a download of this range's check-ins, oldest first, each value in the unit it was entered in.
-    const [download] = await Promise.all([page.waitForEvent("download"), (await hydrated(page.getByTestId("export-csv"))).click()]);
+    const [download] = await Promise.all([page.waitForEvent("download"), (await hydrated(page.getByTestId("export-csv-phone"))).click()]);
     expect(download.suggestedFilename()).toBe(`alpha-check-ins_${day(-6)}_to_${today}.csv`);
     const csv = readFileSync((await download.path())!, "utf8");
     const lines = csv.replace(/^﻿/, "").split("\r\n");

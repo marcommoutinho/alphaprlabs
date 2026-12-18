@@ -47,7 +47,9 @@ async function newItem(quantity: number, unitCost: string, receivedOn: string) {
     .select("id")
     .single();
   if (error) throw error;
-  const bought = await (await signedInClient(ADMIN.email))
+  const bought = await (
+    await signedInClient(ADMIN.email)
+  )
     .rpc("record_business_purchase", {
       p_idempotency_key: randomUUID(),
       p_received_on: receivedOn,
@@ -62,7 +64,9 @@ async function newItem(quantity: number, unitCost: string, receivedOn: string) {
 }
 
 async function buyMore(itemId: string, quantity: number, unitCost: string, receivedOn: string) {
-  const { error } = await (await signedInClient(ADMIN.email)).rpc("record_business_purchase", {
+  const { error } = await (
+    await signedInClient(ADMIN.email)
+  ).rpc("record_business_purchase", {
     p_idempotency_key: randomUUID(),
     p_received_on: receivedOn,
     p_quantity: quantity,
@@ -90,7 +94,10 @@ async function freeDays(): Promise<[string, string]> {
   for (let attempt = 0; attempt < 20; attempt++) {
     const day = addDays("2020-01-01", Math.floor(Math.random() * 1800));
     const next = addDays(day, 1);
-    const { count, error } = await serviceClient().from("business_sales").select("id", { count: "exact", head: true }).in("sold_on", [day, next]);
+    const { count, error } = await serviceClient()
+      .from("business_sales")
+      .select("id", { count: "exact", head: true })
+      .in("sold_on", [day, next]);
     if (error) throw error;
     if (count === 0) return [day, next];
   }
@@ -183,18 +190,24 @@ test("A4 validation: too many vials, a missing price and a missing buyer are nam
   await expect(dialog.getByTestId("buyer-researcher")).toHaveCount(0);
   await dialog.getByTestId("record-sale").click();
   await expect(page.getByRole("status").filter({ hasText: "Sale recorded · 3 vials · $0.00 · gross profit − $30.00" })).toBeVisible();
-  const { data } = await serviceClient().from("business_sales").select("buyer_type, buyer_name, unit_price").eq("stock_item_id", item.id).single();
+  const { data } = await serviceClient()
+    .from("business_sales")
+    .select("buyer_type, buyer_name, unit_price")
+    .eq("stock_item_id", item.id)
+    .single();
   expect(data).toEqual({ buyer_type: "outside", buyer_name: "Clinic V6 walk-in", unit_price: 0 });
 });
 
-test("A5 / D5 on a laptop (dark): a USD purchase uses the stored Bank of Canada rate, a new supplier, then that supplier again", async ({ page }) => {
+test("A5 / D5 on a laptop (dark): a USD purchase uses the stored Bank of Canada rate, a new supplier, then that supplier again", async ({
+  page,
+}) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await page.setViewportSize(LAPTOP);
   const item = await newItem(22, "12", addDays(today, -40));
   const supplier = `Halcyon V6 ${randomBytes(3).toString("hex")}`;
   await signInAdmin(page);
   await page.goto(`${APP_ORIGIN}/admin/ledger?tab=purchases`);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sales and purchases");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Ledger");
   await (await hydrated(page.getByRole("button", { name: "Record purchase" }).first())).click();
 
   const dialog = sheet(page);
@@ -267,7 +280,9 @@ test("A5 validation on a phone: a new peptide needs its strength; the cost refus
   await expect(dialog.getByTestId("purchase-usd-line")).toContainText("2 × US$ 11.50US$ 23.00");
 });
 
-test("A7 / A14 / D5 Ledger: by day with day totals, by month with items and their sales, the seller filter, both tabs", async ({ page }) => {
+test("A7 / A14 / D5 Ledger: by day with day totals, by month with items and their sales, the seller filter, both tabs", async ({
+  page,
+}) => {
   const item = await newItem(40, "5", "2019-12-01");
   const [day, next] = await freeDays();
   await sell(item.id, day, 3, "9");
@@ -279,42 +294,57 @@ test("A7 / A14 / D5 Ledger: by day with day totals, by month with items and thei
   await signInAdmin(page);
   await page.goto(`${APP_ORIGIN}/admin/ledger?${range}&item=${item.id}`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Ledger");
-  await expect(page.getByTestId("ledger-tab-sales")).toHaveText("Sales · 6 vials");
-  await expect(page.getByTestId("ledger-summary")).toHaveText("3 sales · 6 vials · $55.00 · cost $30.00 · GP $25.00");
+  await expect(page.getByTestId("ledger-tab-sales")).toHaveText("Sales");
+  const summary = page.getByTestId("ledger-summary");
+  for (const text of ["3 sales · 6 vials", "$55.00", "Cost− $30.00", "Gross profit$25.00"]) await expect(summary).toContainText(text);
   const days = page.getByTestId("ledger-day");
   await expect(days).toHaveCount(2);
   await expect(days.nth(0).getByTestId("ledger-day-total")).toHaveText("$20.00");
   await expect(days.nth(1).getByTestId("ledger-day-total")).toHaveText("$35.00");
   await expect(days.nth(1).getByTestId("ledger-sale-row").first()).toContainText(`${item.label} × `);
-  await expect(days.nth(1)).toContainText("Owen → Owen's buyer · $8.00 ea");
-  await expect(days.nth(1)).toContainText("GP $12.00");
+  await expect(days.nth(1)).toContainText("Owen's buyer");
+  await days.nth(1).getByTestId("ledger-sale-row").filter({ hasText: "Owen's buyer" }).click();
+  const receipt = page.getByTestId("sale-receipt");
+  await expect(receipt).toContainText("Sold by Owen");
+  await expect(receipt).toContainText("1 × $8.00");
+  await sheet(page).getByRole("button", { name: "Done" }).click();
+  await days.nth(1).getByTestId("ledger-sale-row").filter({ hasText: "$27.00" }).click();
+  await expect(receipt).toContainText("Gross profit$12.00");
+  await sheet(page).getByRole("button", { name: "Done" }).click();
   await shot(page, "ledger-day-phone-light", false);
 
   // The seller menu shows each seller's totals; choosing Owen narrows to his sale.
-  await page.getByTestId("seller-select").selectOption(id.second);
+  await page.getByTestId("ledger-view").click();
+  await sheet(page)
+    .getByRole("button", { name: /Seller/ })
+    .click();
+  await sheet(page).getByTestId("seller-option").filter({ hasText: "Owen" }).click();
   await expect(page).toHaveURL(new RegExp(`seller=${id.second}`));
-  await expect(page.getByTestId("ledger-summary")).toHaveText("1 sale · 1 vial · $8.00 · cost $5.00 · GP $3.00");
-  await expect(page.getByTestId("ledger-tab-sales")).toHaveText("Sales · 1 vial");
+  for (const text of ["1 sale · 1 vial", "$8.00", "Cost− $5.00", "Gross profit$3.00"]) await expect(summary).toContainText(text);
+  await expect(page.getByTestId("ledger-tab-sales")).toHaveText("Sales");
 
   // By month: the month, its item, and the item's sales.
   await page.goto(`${APP_ORIGIN}/admin/ledger?group=month&${range}&item=${item.id}`);
   const month = page.getByTestId("ledger-month");
   await expect(month).toHaveCount(next.slice(0, 7) === day.slice(0, 7) ? 1 : 2);
   await expect(month.first().getByTestId("ledger-month-line")).toContainText("vial");
-  await month.first().getByTestId("ledger-month-item").getByRole("button").click();
-  await expect(month.first().getByTestId("ledger-month-entry").first()).toBeVisible();
+  await month.first().getByTestId("ledger-month-item").click();
+  await expect(sheet(page).getByTestId("ledger-month-entry").first()).toBeVisible();
   await shot(page, "ledger-month-phone-light", false);
 
   // Purchases by day: the item's lot with its supplier and CAD total.
   await page.goto(`${APP_ORIGIN}/admin/ledger?tab=purchases&from=2019-12-01&to=2019-12-01&item=${item.id}`);
   await expect(page.getByTestId("ledger-purchase-row")).toHaveCount(1);
-  await expect(page.getByTestId("ledger-purchase-row")).toContainText("No supplier · $5.00");
+  await expect(page.getByTestId("ledger-purchase-row")).toContainText("40 vials · No supplier");
   await expect(page.getByTestId("ledger-purchase-row")).toContainText("$200.00");
 
-  // Laptop: the D5 table.
+  // On a larger screen the purchase remains in phone view, with its details in a sheet.
   await page.setViewportSize(LAPTOP);
-  await expect(page.getByTestId("ledger-table").getByRole("columnheader")).toHaveText(["Received", "Item", "Vials", "Unit cost", "Rate", "Total CAD"]);
-  await expect(page.getByTestId("ledger-table-row")).toContainText([`Dec 1${item.label}No supplier40$5.00—$200.00`]);
+  await page.getByTestId("ledger-purchase-row").click();
+  await expect(sheet(page).getByRole("heading")).toHaveText(item.label);
+  const purchase = page.getByTestId("purchase-receipt");
+  for (const text of ["No supplier", "Vials received40", "Per vial in CAD$5.00", "Total cost$200.00"])
+    await expect(purchase).toContainText(text);
 });
 
 for (const scheme of ["light", "dark"] as const) {
@@ -327,7 +357,9 @@ for (const scheme of ["light", "dark"] as const) {
     await expect(page.getByTestId("range-chip")).toBeVisible();
     await shot(page, `phone-${scheme}`, false);
     await page.goto(`${APP_ORIGIN}/admin/ledger?group=month`);
+    await (await hydrated(page.getByTestId("ledger-view"))).click();
     await expect(page.getByTestId("ledger-group-month")).toHaveAttribute("aria-current", "page");
+    await sheet(page).getByRole("button", { name: "Done" }).click();
     await shot(page, `ledger-month-phone-${scheme}`, false);
 
     await page.setViewportSize(LAPTOP);
@@ -368,6 +400,7 @@ test("the range sheet, the group switch and the old /admin/sales addresses", asy
   await expect(sheet(page).getByRole("alert")).toHaveText("Choose 92 days or fewer, or use 12 months.");
   await sheet(page).getByRole("button", { name: "Last 7 days" }).click();
   await expect(page).toHaveURL(`${APP_ORIGIN}/admin/ledger?from=${addDays(today, -6)}&to=${today}`);
+  await page.getByTestId("ledger-view").click();
   await page.getByTestId("ledger-group-month").click();
   await expect(page).toHaveURL(`${APP_ORIGIN}/admin/ledger?group=month`);
   await page.getByTestId("ledger-tab-purchases").click();
@@ -377,11 +410,24 @@ test("the range sheet, the group switch and the old /admin/sales addresses", asy
 test("a researcher can't open the Ledger, the record sheets' reads or the old pages", async ({ page }) => {
   await signInAs(page, APP_ORIGIN, RESEARCHER.email);
   await expect(page).toHaveURL(`${APP_ORIGIN}/app/today`);
-  for (const path of ["/admin/ledger", "/admin/sales", "/admin/inventory/sale", "/admin/inventory/purchase", "/admin/sales/outside", "/admin/ledger/outside"]) {
+  for (const path of [
+    "/admin/ledger",
+    "/admin/sales",
+    "/admin/inventory/sale",
+    "/admin/inventory/purchase",
+    "/admin/sales/outside",
+    "/admin/ledger/outside",
+  ]) {
     await page.goto(`${APP_ORIGIN}${path}`);
     await expect(page).toHaveURL(`${APP_ORIGIN}/app/today`);
   }
-  for (const path of ["sale-form", "purchase-form", `sale-preview?item=${randomUUID()}&vials=1`, "rate?date=2026-08-26", "ledger-entries"]) {
+  for (const path of [
+    "sale-form",
+    "purchase-form",
+    `sale-preview?item=${randomUUID()}&vials=1`,
+    "rate?date=2026-08-26",
+    "ledger-entries",
+  ]) {
     // In the browser, with the researcher's cookies (Node can't resolve *.localhost).
     const response = await page.evaluate(async (url) => {
       const r = await fetch(url);
@@ -420,7 +466,10 @@ for (const width of [320, 390, 1280]) {
     await expect(next.getByTestId("sale-vials-error")).toHaveText("Only 3 on hand.");
     await next.getByRole("button", { name: "Fewer" }).click();
     await add.click();
-    await lines.nth(2).getByRole("button", { name: /Remove/ }).click();
+    await lines
+      .nth(2)
+      .getByRole("button", { name: /Remove/ })
+      .click();
     await expect(lines).toHaveCount(2);
     await expect(dialog.getByTestId("buyer-input")).toHaveValue("Test sale " + width);
     await expect(submit).toHaveText("Record sale · $197.65");
@@ -432,14 +481,40 @@ for (const width of [320, 390, 1280]) {
     await expect(dialog.getByTestId("sale-cost-line")).toHaveCount(2);
     await submit.click();
     await page.getByRole("status").getByRole("button", { name: "View" }).click();
-    await expect(page.getByTestId("ledger-summary")).toContainText("1 sale · 5 vials · $197.65");
+    await expect(page.getByTestId("ledger-summary")).toContainText("1 sale · 5 vials");
+    await expect(page.getByTestId("ledger-summary")).toContainText("$197.65");
+    await page
+      .getByTestId("ledger-sale-row")
+      .filter({ hasText: "Test sale " + width })
+      .click();
     const receipt = page.locator('[data-testid="sale-receipt"]:visible');
     await expect(receipt.getByTestId("receipt-item")).toHaveCount(2);
     await expect(receipt).toContainText(first.label);
     await expect(receipt).toContainText(second.label);
     await expect(receipt).toContainText("$117.65");
     await shot(page, `multi-ledger-${width}`, false);
-    await receipt.locator("summary").click();
+    await page.getByRole("button", { name: "Done", exact: true }).click();
     await expect(receipt.getByTestId("receipt-item").first()).toBeHidden();
+    if (width === 390) {
+      // The second line has its own sale ID. Its summary and CSV must stay
+      // filtered even though opening that row shows the whole receipt.
+      const range = new URLSearchParams({ from: day, to: day, item: second.id });
+      await page.goto(APP_ORIGIN + "/admin/ledger?" + range);
+      await expect(page.getByTestId("ledger-summary")).toContainText("1 sale · 3 vials");
+      await expect(page.getByTestId("ledger-summary")).toContainText("$97.65");
+      const csv = await page.evaluate(async (url) => {
+        const response = await fetch(url);
+        return { status: response.status, body: await response.text() };
+      }, "/admin/ledger/export?" + range);
+      expect(csv.status).toBe(200);
+      expect(csv.body).toContain(second.label);
+      expect(csv.body).not.toContain(first.label);
+      expect(csv.body).toContain("97.65,37.65");
+      await (await hydrated(page.getByTestId("ledger-sale-row"))).click();
+      await expect(receipt.getByTestId("receipt-item")).toHaveCount(2);
+      await expect(receipt).toContainText("$197.65");
+      await expect(receipt.getByTestId("sale-share")).toContainText(second.label);
+      await expect(receipt.getByTestId("sale-share")).toContainText("$37.65");
+    }
   });
 }

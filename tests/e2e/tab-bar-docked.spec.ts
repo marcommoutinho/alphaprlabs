@@ -12,11 +12,11 @@
 // pages listed below (the tab-bar pages of both roles, plus the full-screen
 // editors and builder, which have no tab bar) are exactly one screen wide;
 // once scrolled to the top, middle and end, and with a text field focused,
-// the tab bar's bottom edge is the screen's; and no focusable text field on
+// the Signal dock stays 12 px above the bottom safe area; and no focusable text field on
 // the page, or in the sheets opened from it (Range, Record sale, Record
 // purchase, the stock level, Invite someone, Link to account, the Today log,
 // the check-in, Add vial, Add routine, the template's peptide picker and
-// phase row, each cycle-builder step), is under 16 px. Runs as a phone
+// phase row, the cycle-builder fields), is under 16 px. Runs as a phone
 // (mobile viewport and touch) in Chromium, which widens the layout viewport
 // as a phone does, and in WebKit (the webkit-phone project). Neither zooms on
 // focus, so the 16 px rule is checked on the computed size; Safari's toolbar
@@ -44,7 +44,10 @@ let seed: Seed;
 test.beforeAll(async () => {
   test.setTimeout(120_000);
   const ledger = await seedProductionLedger("e2e-tabbar");
-  const today = await seedToday("tabbar", { vial: { mg: "10", ml: "2" }, supplements: [{ name: "Magnesium glycinate before bed", time: "21:00" }] });
+  const today = await seedToday("tabbar", {
+    vial: { mg: "10", ml: "2" },
+    supplements: [{ name: "Magnesium glycinate before bed", time: "21:00" }],
+  });
   const { data: peptide, error } = await serviceClient().from("peptides").select("id").eq("name", today.A).single();
   if (error) throw error;
   const template = await saveTemplateAs(await signedInClient(ledger.admin.email), {
@@ -53,12 +56,25 @@ test.beforeAll(async () => {
     p_plans: [
       {
         peptide_id: peptide.id,
-        phases: [{ kind: "active", offset_days: 0, length_days: 28, dose_mg: "0.4", local_time: "20:00", schedule_type: "interval", every_days: 2 }],
+        phases: [
+          {
+            kind: "active",
+            offset_days: 0,
+            length_days: 28,
+            dose_mg: "0.4",
+            local_time: "20:00",
+            schedule_type: "interval",
+            every_days: 2,
+          },
+        ],
       },
     ],
   });
   if (template.error) throw new Error(`Could not save the template: ${template.error.message}`);
-  seed = { ledger, researcher: { email: today.email, cycleId: today.cycleId, peptideId: peptide.id, peptide: today.A, templateId: template.data! } };
+  seed = {
+    ledger,
+    researcher: { email: today.email, cycleId: today.cycleId, peptideId: peptide.id, peptide: today.A, templateId: template.data! },
+  };
 });
 
 const query = (params: Record<string, string>) => `?${new URLSearchParams(params)}`;
@@ -81,7 +97,9 @@ const researcherVisits = (s: Seed): Visit[] => [
       {
         name: "the log sheet",
         open: async (page) => {
-          await (await hydrated(page.getByTestId("today-overdue").filter({ hasText: s.researcher.peptide }).getByRole("button", { name: "Log" }))).click();
+          await (
+            await hydrated(page.getByTestId("today-overdue").filter({ hasText: s.researcher.peptide }).getByRole("button", { name: "Log" }))
+          ).click();
           await opened(page, s.researcher.peptide);
         },
       },
@@ -96,25 +114,24 @@ const researcherVisits = (s: Seed): Visit[] => [
     bar: false,
     sheets: [
       {
-        name: "each builder step",
+        name: "cycle phase and vial calculator",
         open: async (page) => {
           const builder = page.getByTestId("cycle-builder");
-          await (await hydrated(page.getByLabel("Search peptides"))).fill(s.researcher.peptide);
-          await page.getByRole("checkbox").filter({ hasText: s.researcher.peptide }).click();
-          await page.getByRole("button", { name: "Continue with 1 peptide" }).click();
-          await expect(builder).toHaveAttribute("data-step", "dose");
-          expect(await smallFields(page), "dose step").toEqual([]);
-          await page.getByRole("group", { name: "Dose unit" }).getByRole("button", { name: "mcg" }).click();
-          await page.getByLabel("Dose", { exact: true }).fill("250");
-          await page.getByLabel("Vial", { exact: true }).fill("10");
-          await page.getByLabel("BAC water").fill("2");
-          await page.getByRole("radiogroup", { name: "Syringe (units)" }).getByRole("radio", { name: "30" }).click();
-          await page.getByRole("button", { name: "Continue", exact: true }).click();
-          await expect(builder).toHaveAttribute("data-step", "schedule");
-          expect(await smallFields(page), "schedule step").toEqual([]);
-          await page.getByTestId("phase-editor").getByLabel("Time").fill("08:00");
-          await page.getByRole("button", { name: "Review cycle" }).click();
-          await expect(builder).toHaveAttribute("data-step", "review");
+          await (await hydrated(builder.getByRole("button", { name: "Add peptide" }))).click();
+          await page.getByLabel("Search peptides").fill(s.researcher.peptide);
+          await page.getByTestId("all-peptides").getByRole("button", { name: s.researcher.peptide, exact: true }).click();
+          const phase = builder.getByTestId("phase-editor").first();
+          await phase.locator("summary").filter({ hasText: "Days and units" }).click();
+          await phase.getByRole("group", { name: "Dose unit" }).getByRole("button", { name: "mcg" }).click();
+          await phase.getByLabel("Amount (mcg)").fill("250");
+          await phase.getByLabel("Time", { exact: true }).fill("08:00");
+          expect(await smallFields(page), "schedule").toEqual([]);
+          await builder.locator("summary").filter({ hasText: "Vial calculator" }).click();
+          await builder.getByLabel("Vial (mg)").fill("10");
+          await builder.getByLabel("BAC water").fill("2");
+          await builder.getByRole("group", { name: "Syringe (units)" }).getByRole("button", { name: "30" }).click();
+          await expect(builder.getByTestId("dose-reading")).toBeVisible();
+          await expect(builder.getByRole("button", { name: "Save cycle" })).toBeVisible();
         },
       },
     ],
@@ -245,7 +262,7 @@ const adminVisits = ({ ledger, researcher }: Seed): Visit[] => {
             expect(await smallFields(page), "peptide picker").toEqual([]);
             await picker.getByRole("button", { name: researcher.peptide, exact: true }).click();
             await expect(page.getByTestId("phase-row")).toHaveCount(1);
-            await page.getByTestId("phase-schedule").selectOption("every");
+            await page.getByTestId("phase-schedule").getByRole("button", { name: "Every N days" }).click();
             await expect(page.getByTestId("phase-every")).toBeVisible();
           },
         },
@@ -282,23 +299,34 @@ async function undocked(page: Page, bar: boolean): Promise<string[]> {
     if (!bar) return found;
     const tabBar = document.querySelector(".app-tabbar");
     if (!tabBar) return [...found, "no tab bar"];
+    await Promise.all(tabBar.getAnimations().map((a) => a.finished.catch(() => {})));
+    if (getComputedStyle(tabBar).position !== "fixed") found.push("the dock is not fixed");
     const end = root.scrollHeight - window.innerHeight;
-    for (const [where, y] of [["top", 0], ["middle", end / 2], ["end", end]] as const) {
+    for (const [where, y] of [
+      ["top", 0],
+      ["middle", end / 2],
+      ["end", end],
+    ] as const) {
       window.scrollTo(0, y);
       await frame();
       const bottom = tabBar.getBoundingClientRect().bottom;
-      const screenBottom = screen.offsetTop + screen.height;
-      if (Math.abs(bottom - screenBottom) > 0.5) found.push(`scrolled to the ${where} (${Math.round(window.scrollY)}px): tab bar ends at ${bottom}px, the screen at ${screenBottom}px`);
+      const screenBottom = screen.offsetTop + screen.height - 12;
+      if (Math.abs(bottom - screenBottom) > 0.5)
+        found.push(
+          `scrolled to the ${where} (${Math.round(window.scrollY)}px): tab bar ends at ${bottom}px, the screen at ${screenBottom}px`,
+        );
     }
     window.scrollTo(0, 0);
     return found;
   }, bar);
 }
 
-/** Focuses the page's first text field (none in a sheet): the tab bar must still end on the screen's bottom edge. */
+/** Focuses the page's first text field (none in a sheet): the tab bar must keep its bottom inset. */
 async function focusedDocked(page: Page): Promise<string[]> {
   const field = page
-    .locator('input:not([type=checkbox], [type=radio], [type=range], [type=button], [type=submit], [type=hidden], [type=file]), select, textarea')
+    .locator(
+      "input:not([type=checkbox], [type=radio], [type=range], [type=button], [type=submit], [type=hidden], [type=file]), select, textarea",
+    )
     .filter({ visible: true })
     .first();
   if (!(await field.count())) return [];
@@ -307,9 +335,14 @@ async function focusedDocked(page: Page): Promise<string[]> {
     await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
     const screen = window.visualViewport!;
     const bottom = document.querySelector(".app-tabbar")!.getBoundingClientRect().bottom;
-    const screenBottom = screen.offsetTop + screen.height;
-    const name = document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.getAttribute("placeholder") ?? document.activeElement?.tagName;
-    return Math.abs(bottom - screenBottom) > 0.5 ? [`with “${name}” focused (zoom ${screen.scale}): tab bar ends at ${bottom}px, the screen at ${screenBottom}px`] : [];
+    const screenBottom = screen.offsetTop + screen.height - 12;
+    const name =
+      document.activeElement?.getAttribute("aria-label") ??
+      document.activeElement?.getAttribute("placeholder") ??
+      document.activeElement?.tagName;
+    return Math.abs(bottom - screenBottom) > 0.5
+      ? [`with “${name}” focused (zoom ${screen.scale}): tab bar ends at ${bottom}px, the screen at ${screenBottom}px`]
+      : [];
   });
   await field.blur();
   return found;
@@ -323,6 +356,7 @@ async function check(page: Page, visits: Visit[]) {
     await expect(page.locator("h1:visible").first(), route).toBeVisible();
     await expect(page.locator('[aria-busy="true"]'), `${route} finishes loading`).toHaveCount(0, { timeout: 15_000 });
     await page.evaluate(() => document.fonts.ready);
+    await page.addStyleTag({ content: "nextjs-portal { display:none !important }" });
   };
   for (const { route, bar = true, sheets = [] } of visits) {
     await load(route);

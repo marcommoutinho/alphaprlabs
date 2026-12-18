@@ -1,6 +1,4 @@
-import { cookies } from "next/headers";
 import { MeScreen } from "@/components/research/me/me-screen";
-import { APPEARANCE_COOKIE, parseAppearance } from "@/lib/alpha/appearance";
 import { initialsOf } from "@/lib/app/identity";
 import { requireResearcher } from "@/lib/auth/session";
 import { formatMonthYear } from "@/lib/format";
@@ -16,20 +14,20 @@ import { createClient } from "@/lib/supabase/server";
  * share and stop since), tracking, preferences and account. Only ever the
  * caller's own records, and never an admin's name.
  */
-export default async function MePage() {
+export default async function MePage({ searchParams }: { searchParams: Promise<{ panel?: string }> }) {
   const person = await requireResearcher("/app/me");
   const db = await createClient();
-  const [shares, supplyTracking, supplementTracking, routines, jar] = await Promise.all([
+  const [shares, supplyTracking, supplementTracking, routines] = await Promise.all([
     listShareHistory(db, person.id),
     getSupplyTracking(db, person.id),
     getSupplementTracking(db, person.id),
     listRoutines(db, person.id),
-    cookies(),
   ]);
   const since = sharingSince(shares);
 
   return (
     <MeScreen
+      panel={(await searchParams).panel}
       view={{
         id: person.id,
         name: person.name,
@@ -44,7 +42,6 @@ export default async function MePage() {
         routines: supplementsSummary(supplementTracking, routines, new Date()),
         preferences: person.preferences,
         appearance: person.preferences.appearance,
-        deviceAppearance: parseAppearance(jar.get(APPEARANCE_COOKIE)?.value),
       }}
     />
   );

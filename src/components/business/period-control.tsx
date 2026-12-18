@@ -6,7 +6,6 @@ import Link from "@/components/alpha/link";
 import { Button } from "@/components/alpha/button";
 import { buttonVariants } from "@/components/alpha/button-variants";
 import { Field, TextInput } from "@/components/alpha/field";
-import { segmentedItem, segmentedTrack } from "@/components/alpha/segmented";
 import { Sheet, SheetClose, SheetContent } from "@/components/alpha/sheet";
 import { checkCustomRange, CUSTOM_MAX_DAYS, periodQuery, rangeLabel, type Period, type PeriodKind } from "@/lib/business/period";
 import { cn } from "@/lib/utils";
@@ -17,18 +16,10 @@ const hrefFor = (kind: Exclude<PeriodKind, "custom">) => {
   return query ? `${BUSINESS_PATH}?${query}` : BUSINESS_PATH;
 };
 
-/**
- * The Business period (A1 / A2 / A13 / D9): Week | Month | custom range |
- * 12 months, as links (each view has its own URL) plus the custom segment,
- * which opens the range picker and then shows the range ("Sep 15–24").
- * 44 px on a phone, 40 on a laptop.
- */
 export function PeriodControl({ period, today, className }: { period: Period; today: string; className?: string }) {
   const [open, setOpen] = useState(false);
-  const item = (mono = false) =>
-    cn(segmentedItem({ size: "md", mono }), "laptop:rounded-[8px] laptop:px-3.5 laptop:text-[14px]", mono && "text-[14px] laptop:text-[13px]");
   const link = (kind: Exclude<PeriodKind, "custom">, label: string) => (
-    <Link href={hrefFor(kind)} aria-current={period.kind === kind ? "page" : undefined} className={item()}>
+    <Link href={hrefFor(kind)} aria-current={period.kind === kind ? "page" : undefined}>
       {label}
     </Link>
   );
@@ -36,14 +27,7 @@ export function PeriodControl({ period, today, className }: { period: Period; to
 
   return (
     <>
-      <nav
-        aria-label="Period"
-        className={cn(
-          segmentedTrack({ size: "md" }),
-          "grid-flow-row grid-cols-[1fr_1fr_1.3fr_1.3fr] laptop:h-10 laptop:grid-cols-[repeat(4,auto)] laptop:rounded-[10px]",
-          className,
-        )}
-      >
+      <nav aria-label="Period" className={cn("zq f au mt-3", className)}>
         {link("week", "Week")}
         {link("month", "Month")}
         <button
@@ -52,9 +36,8 @@ export function PeriodControl({ period, today, className }: { period: Period; to
           aria-current={custom ? "page" : undefined}
           aria-haspopup="dialog"
           aria-label={custom ? `Custom range ${rangeLabel(period)}, change` : "Custom range"}
-          className={cn(item(custom), "cursor-pointer")}
         >
-          {custom ? rangeLabel(period) : "Range"}
+          Range
         </button>
         {link("12m", "12 months")}
       </nav>

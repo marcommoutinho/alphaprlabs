@@ -346,6 +346,7 @@ export type ProgressScreen = {
   tracks: DoseTrack[];
   measure: MeasureCard | null;
   tiles: {
+    skipped: { value: string; context: string } | null;
     adherence: { value: string; unit: string; context: string } | null;
     checkIns: { value: string; context: string };
     effects: { value: string; context: string };
@@ -397,7 +398,8 @@ function headerOf(cycle: CycleRecord | null, today: string, now: InstantInput): 
   const status = cycleStatus(current(cycle), now);
   if (status === "Upcoming") return `${cycle.name} · starts ${formatMonthDay(start)}`;
   if (status === "Ended") return `${cycle.name} · ended ${formatMonthDay(end)}`;
-  return `${cycle.name} · day ${daysBetween(start, today) + 1}`;
+  if (status === "Paused") return `${cycle.name} · Paused`;
+  return `${cycle.name} · day ${daysBetween(start, today) + 1 - (current(cycle).heldDays ?? 0)}`;
 }
 
 /** Everything R5 / D3 shows as of `now`. */
@@ -455,6 +457,7 @@ export function progressScreen(input: ProgressScreenInput): ProgressScreen {
     // Every check-in given: the baseline may be before the range.
     measure: measureCard(shown, days, cycleStart),
     tiles: {
+      skipped: stats ? { value: String(stats.skipped), context: String(stats.missed) + " open" } : null,
       adherence: stats ? { value: stats.percent === null ? "—" : String(stats.percent), unit: stats.percent === null ? "" : "%", context: adherenceCount(stats) } : null,
       checkIns: { value: String(inCount.length), context: `of ${counted.length} days` },
       effects: { value: String(effectDays), context: effectDays === 1 ? "day reported" : "days reported" },

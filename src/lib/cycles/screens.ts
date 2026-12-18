@@ -1,3 +1,4 @@
+import type { DayMark } from "./marks";
 // V2 Cycles in design v3: what R10 (the list), R3 / D2 (a cycle) and the
 // full history show, from a cycle's revisions, its recorded doses and skips
 // (as confirmations) and its plans' saved mixtures. Pure and client-safe;
@@ -13,7 +14,7 @@ import { concentrationOf, type Mixture } from "@/lib/mixtures/rules";
 import { type ActivePhase, type Occurrence, occurrenceState, type Phase, timeOn } from "@/lib/schedule/engine";
 import { type InstantInput, localDateOf, toInstant, wallClock } from "@/lib/schedule/zone";
 import { type Adherence, adherence, adherenceCount, percentLabel } from "./adherence";
-import { type AxisLabel, axisLabels, dateRange, daysBetween, daysLabel, type LaneBar, laneBars, monthDay, tickGeometry } from "./geometry";
+import { type AxisLabel, axisLabels, dateRange, daysBetween, daysLabel, type LaneBar, laneBars, monthDay, plusDays, tickGeometry } from "./geometry";
 import { type CycleRecord, doseAt } from "./rules";
 import { type CycleStatus, cycleSpan, cycleStatus, planOccurrences } from "./schedule";
 import type { RecordedConfirmation, ViewPeptides } from "./views";
@@ -58,9 +59,46 @@ type CycleData = {
   byPlan: Map<string, Occurrence[]>;
   all: Occurrence[];
   adherence: Adherence;
+  dial: CycleDial;
 };
 
-function cycleData(cycle: CycleRecord, confirmations: readonly RecordedConfirmation[], now: InstantInput): CycleData {
+export type CycleDial = {
+  start: string;
+  end: string;
+  focus: string;
+  labels: string[];
+  /** One status per planned item. Sparse dates avoid materialising long breaks. */
+  days: Record<string, { label: number; mark: DayMark }[]>;
+  remaining: number;
+};
+
+/** A hold hides occurrences from logging and reminders. Only the dial gets
+ * an unshifted read-only projection so that it can still count what is left. */
+function dialOf(
+  cycle: CycleRecord, confirmations: readonly RecordedConfirmation[], peptides: ViewPeptides,
+  now: InstantInput, all: Occurrence[], start: string, end: string, today: string,
+): CycleDial {
+  const latest = cycle.revisions.at(-1)!;
+  const hold = !latest.endedOn && latest.pausedOn;
+  const slots = hold ? [...planOccurrences([...cycle.revisions.slice(0, -1), { ...latest, pausedOn: undefined }], confirmations).values()].flat() : all;
+  const plans = new Map(cycle.revisions.flatMap((r) => r.plans.map((p) => [p.planId, p.peptideId])));
+  const labels = Array.from(plans.values(), (peptide) => nameOf(peptides, peptide));
+  const positions = new Map([...plans.keys()].map((id, i) => [id, i]));
+  const focus = hold || today;
+  const dial: CycleDial = { start, end, focus: focus > end ? end : focus < start ? start : focus, labels, days: {}, remaining: 0 };
+  const at = toInstant(now).epochMilliseconds;
+  for (const o of slots) {
+    const state = occurrenceState(o, now);
+    const mark: DayMark = state === "taken" ? "L" : state === "skipped" ? "S" :
+      hold && o.localDate >= hold ? "H" : state === "open" ? "M" :
+      state === "planned" ? "F" : Date.parse(o.scheduledAt) > at ? "N" : "D";
+    (dial.days[o.localDate] ??= []).push({ label: positions.get(o.planId)!, mark });
+    if (mark === "F" || mark === "N" || mark === "D" || mark === "H") dial.remaining++;
+  }
+  return dial;
+}
+
+function cycleData(cycle: CycleRecord, confirmations: readonly RecordedConfirmation[], now: InstantInput, peptides: ViewPeptides): CycleData {
   const revision = cycle.revisions[cycle.revisions.length - 1];
   const { start, end } = cycleSpan(revision);
   const today = localDateOf(toInstant(now), revision.timeZone);
@@ -70,13 +108,14 @@ function cycleData(cycle: CycleRecord, confirmations: readonly RecordedConfirmat
     status: cycleStatus(revision, now),
     start,
     end,
-    total: daysBetween(start, end) + 1,
-    day: daysBetween(start, today) + 1,
-    today,
+    total: Math.max(1, daysBetween(start, (revision.endedOn ? revision.pausedOn : null) ?? end) + 1 - (revision.heldDays ?? 0)),
+    day: daysBetween(start, revision.pausedOn ?? revision.endedOn ?? today) + 1 - (revision.heldDays ?? 0),
+    today: revision.pausedOn ?? revision.endedOn ?? today,
     timeZone: revision.timeZone,
     byPlan,
     all,
     adherence: adherence(all, now),
+    dial: dialOf(cycle, confirmations, peptides, now, all, start, end, today),
   };
 }
 
@@ -91,6 +130,7 @@ export type CycleCard = {
   group: CycleGroup;
   /** "BPC-157 · TB-500" */
   peptides: string;
+  planCount: number;
   total: number;
   day: number;
   /** "Day 24 of 84" */
@@ -109,6 +149,9 @@ export type CycleCard = {
   /** "96%" or "—". */
   adherence: string;
   missed: number;
+  logged: number;
+  pausedSince?: string;
+  runway: DayMark[][];
 };
 
 /** The next dose still to take: today's first open one, else the first planned one. */
@@ -131,16 +174,20 @@ function nextWhen(o: Occurrence, due: boolean, now: InstantInput): string {
 
 /** One R10 card or row. `confirmations` are the cycle's recorded doses and skips. */
 export function cycleCard(cycle: CycleRecord, confirmations: readonly RecordedConfirmation[], peptides: ViewPeptides, now: InstantInput): CycleCard {
-  const data = cycleData(cycle, confirmations, now);
+  const data = cycleData(cycle, confirmations, now, peptides);
   const revision = cycle.revisions[cycle.revisions.length - 1];
   const planPeptide = new Map(cycle.revisions.flatMap((r) => r.plans.map((plan) => [plan.planId, plan.peptideId] as const)));
   const next = nextDose(data.all, now);
   const year = toInstant(now).toString().slice(0, 4);
+  // Keep the day marks legible even on a multi-year plan.
+  const width = Math.min(daysBetween(data.start, data.end) + 1, 40);
+  const first = Math.max(0, Math.min(daysBetween(data.start, data.dial.focus) - Math.floor(width / 2), daysBetween(data.start, data.end) + 1 - width));
   return {
     id: cycle.id,
     name: cycle.name,
     status: data.status,
     group: data.status === "Upcoming" ? "upcoming" : data.status === "Ended" ? "ended" : "active",
+    planCount: revision.plans.length,
     peptides: revision.plans.map((plan) => nameOf(peptides, plan.peptideId)).join(" · "),
     total: data.total,
     day: data.day,
@@ -155,6 +202,11 @@ export function cycleCard(cycle: CycleRecord, confirmations: readonly RecordedCo
       : null,
     adherence: percentLabel(data.adherence),
     missed: data.adherence.missed,
+    logged: data.adherence.taken,
+    pausedSince: revision.pausedOn && shortDate(revision.pausedOn),
+    runway: Array.from({ length: width }, (_, i) =>
+      (data.dial.days[plusDays(data.start, i + first)] ?? []).map((d) => d.mark)
+        .sort((a, b) => "LSMDNHF".indexOf(a) - "LSMDNHF".indexOf(b))),
   };
 }
 
@@ -204,6 +256,8 @@ export type PlanView = {
 
 export type HistoryItem = {
   key: string;
+  localDate: string;
+  scheduledTime: string;
   state: "taken" | "missed" | "skipped" | "due";
   peptide: string;
   /** What was taken ("250 mcg"), else the planned dose. */
@@ -222,6 +276,10 @@ export type HistoryItem = {
 
 export type CycleScreen = {
   id: string;
+  version: number;
+  dial: CycleDial;
+  logged: number;
+  heldDays: number;
   name: string;
   status: CycleStatus;
   /** "Active · Sep 1 – Nov 23" */
@@ -277,7 +335,7 @@ function planView(
     : active && dose
       ? `${massLabel(dose)} · ${scheduleWords(active)} · ${time}`
       : "";
-  const bars = laneBars(plan.phases, data.start, data.total);
+  const bars = laneBars(plan.phases, data.start, daysBetween(data.start, data.end) + 1);
   const phases: PhaseLine[] = bars.map((bar, i) => ({
     key: `${bar.phaseId}:${i}`,
     days: daysLabel(bar.from, bar.to),
@@ -324,7 +382,7 @@ export function cycleScreen(
   mixtures: ReadonlyMap<string, Mixture>,
   now: InstantInput,
 ): CycleScreen {
-  const data = cycleData(cycle, confirmations, now);
+  const data = cycleData(cycle, confirmations, now, peptides);
   const revision = cycle.revisions[cycle.revisions.length - 1];
   const { status, total, day, start, end } = data;
   const recorded = new Map(confirmations.map((c) => [c.key, c]));
@@ -333,6 +391,8 @@ export function cycleScreen(
   const nowBlock: CycleScreen["now"] =
     status === "Upcoming"
       ? { label: "Starts in", value: String(1 - day), unit: 1 - day === 1 ? "day" : "days", right: plural(total, "day"), rightSub: `Starts ${shortDate(start)}` }
+      : status === "Paused"
+        ? { label: "Paused", value: String(day), unit: `of ${total}`, right: "Reminders off", rightSub: `Since ${shortDate(data.today)}` }
       : status === "Ended"
         ? { label: "Ended", value: String(total), unit: total === 1 ? "day" : "days", right: `${percentLabel(data.adherence)} adherence`, rightSub: `Ended ${shortDate(end)}` }
         : {
@@ -356,6 +416,8 @@ export function cycleScreen(
         const at = wall(o.actualAt, o.timeZone);
         return {
           key: o.key,
+          localDate: at.date,
+          scheduledTime: clock12(o.localTime),
           state: "taken",
           peptide,
           amount: massLabel(record?.amountMg ?? o.doseMg),
@@ -370,6 +432,8 @@ export function cycleScreen(
       const kind = state === "skipped" ? "skipped" : state === "open" ? "missed" : "due";
       return {
         key: o.key,
+        localDate: o.localDate,
+        scheduledTime: clock12(o.localTime),
         state: kind,
         peptide,
         amount: massLabel(o.doseMg),
@@ -384,6 +448,10 @@ export function cycleScreen(
 
   return {
     id: cycle.id,
+    version: cycle.version,
+    dial: data.dial,
+    logged: a.taken,
+    heldDays: (revision.heldDays ?? 0) + (revision.pausedOn ? daysBetween(revision.pausedOn, revision.endedOn ?? localDateOf(toInstant(now), revision.timeZone)) : 0),
     name: cycle.name,
     status,
     header: `${status} · ${dateRange(start, end)}`,
@@ -409,7 +477,7 @@ export function cycleScreen(
     },
     plans: revision.plans.map((plan) => planView(plan, data, peptides, mixtures.get(plan.planId) ?? null, now)),
     axis: axisLabels(start, end, null, { minGap: 10 }),
-    todayPercent: tickGeometry(total, day).today,
+    todayPercent: tickGeometry(daysBetween(start, end) + 1, daysBetween(start, data.today) + 1).today,
     history,
   };
 }

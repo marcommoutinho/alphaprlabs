@@ -23,9 +23,9 @@ export function SavedMixtures({
   onDelete: (mixture: Mixture) => void;
 }) {
   return (
-    <section aria-labelledby="saved-mixtures" className="mt-3">
-      <div className="flex items-baseline justify-between gap-3 px-2 laptop:px-0">
-        <h2 id="saved-mixtures" className="text-[20px] leading-6 font-semibold tracking-[-0.015em]">
+    <section aria-labelledby="saved-mixtures" className="zg">
+      <div className="flex items-center justify-between gap-3">
+        <h2 id="saved-mixtures" className="kk">
           Saved mixtures
         </h2>
         <Link href="/app/supplies" className="flex shrink-0 items-center text-[15px] font-semibold text-signal-ink">
@@ -34,24 +34,22 @@ export function SavedMixtures({
         </Link>
       </div>
       {mixtures.length === 0 ? (
-        <p className="mt-3 px-2 text-[15px] leading-5 text-ink-2 laptop:px-0">{NO_MIXTURES}</p>
+        <p className="zld">{NO_MIXTURES}</p>
       ) : (
-        <div className="mt-3 divide-y divide-line overflow-hidden rounded-group border border-line bg-surface">
+        <div className="zl">
           {mixtures.map((mixture) => {
             const usedBy = plans.filter((plan) => plan.mixtureId === mixture.id).map((plan) => plan.cycleName);
             return (
-              <div key={mixture.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3" data-testid="saved-mixture">
-                <div className="min-w-0 flex-1 basis-[220px]">
-                  <div className="text-[16px] leading-[22px] font-semibold break-words">{mixtureLabel(nameOf(mixture.peptideId), mixture.setup)}</div>
-                  <div className="mt-0.5 font-mono text-[12px] leading-4 break-words text-ink-2">
-                    {mixtureDetail(mixture.setup, usedBy, trackedVials[mixture.id])}
-                  </div>
+              <div key={mixture.id} className="zr flex-wrap" data-testid="saved-mixture">
+                <div className="nm">
+                  <b>{mixtureLabel(nameOf(mixture.peptideId), mixture.setup)}</b>
+                  <small>{mixtureDetail(mixture.setup, usedBy, trackedVials[mixture.id])}</small>
                 </div>
-                <div className="flex shrink-0 gap-2">
-                  <Button variant="soft" size="sm" onClick={() => onLoad(mixture)}>
+                <div className="flex shrink-0 flex-col gap-2">
+                  <Button className="zp" variant="soft" size="sm" onClick={() => onLoad(mixture)}>
                     Load
                   </Button>
-                  <Button variant="outline" size="sm" disabled={busy} needsConnection onClick={() => onDelete(mixture)}>
+                  <Button className="zp" variant="outline" size="sm" disabled={busy} needsConnection onClick={() => onDelete(mixture)}>
                     Delete
                   </Button>
                 </div>

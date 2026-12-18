@@ -29,19 +29,7 @@
 @import "../tailwind-config.css";
 @import "./theme.css";
 
-/* `dark:` follows the v3 tokens (tokens.css): `.dark` on <html>, or the OS
-   when no `.light`/`.dark` class forces a mode; a subtree pinned with
-   data-alpha-theme (the component gallery) wins. */
-@custom-variant dark {
-  &:is(.dark *, [data-alpha-theme="dark"] *):not([data-alpha-theme="light"] *) {
-    @slot;
-  }
-  @media (prefers-color-scheme: dark) {
-    &:is(:root:not(.light, .dark):has(> body > .alpha) *):not([data-alpha-theme="light"] *) {
-      @slot;
-    }
-  }
-}
+@custom-variant dark (&:where(.dark *));
 
 /* The private tree (see SOURCE RULE above). */
 @source "../../app/(private)";

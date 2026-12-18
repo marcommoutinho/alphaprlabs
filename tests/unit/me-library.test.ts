@@ -98,30 +98,29 @@ describe("default syringe", () => {
 });
 
 describe("preferences", () => {
-  it("default to 100-unit, lb, the device's appearance and a 15-minute heads-up; anything unexpected reads as the default", () => {
+  it("default to 100-unit, lb, Volt and a 15-minute heads-up; anything unexpected reads as the default", () => {
     expect(DEFAULT_PREFERENCES).toEqual({ defaultSyringe: 100, weightUnit: "lb", appearance: null, headsUpMinutes: 15 });
     expect(resolvePreferences(null)).toEqual(DEFAULT_PREFERENCES);
     expect(resolvePreferences({ default_syringe: 100, weight_unit: "kg", appearance: null }).weightUnit).toBe("kg");
-    expect(resolvePreferences({ default_syringe: 30, weight_unit: "lb", appearance: "dark" })).toEqual({ defaultSyringe: 30, weightUnit: "lb", appearance: "dark", headsUpMinutes: 15 });
+    expect(resolvePreferences({ default_syringe: 30, weight_unit: "lb", appearance: "sand" })).toEqual({ defaultSyringe: 30, weightUnit: "lb", appearance: "sand", headsUpMinutes: 15 });
     expect(resolvePreferences({ default_syringe: 40, weight_unit: "st", appearance: "sepia" })).toEqual(DEFAULT_PREFERENCES);
   });
 
-  it("the account's appearance wins once chosen; otherwise the device's cookie", () => {
-    expect(resolveAppearance("dark", "light")).toBe("dark");
-    expect(resolveAppearance(null, "light")).toBe("light");
-    expect(resolveAppearance("system", "dark")).toBe("system");
-  });
-
-  it("R8's Appearance row shows the account's choice; before one, this device's, marked as such", () => {
-    expect(appearanceRowLabel("dark", "dark")).toBe("Dark");
-    expect(appearanceRowLabel("system", "dark")).toBe("System");
-    expect(appearanceRowLabel(null, "dark")).toBe("Dark · this device");
-    expect(appearanceRowLabel(null, "system")).toBe("System · this device");
+  it("uses the saved palette on any device, starting each account on Volt", () => {
+    expect(resolveAppearance("ember")).toBe("ember");
+    expect(resolveAppearance(null)).toBe("volt");
+    expect(appearanceRowLabel("halo-blue")).toBe("Halo Blue");
+    expect(appearanceRowLabel("glacier")).toBe("Glacier");
+    expect(appearanceRowLabel(null)).toBe("Volt");
+    for (const appearance of ["light", "dark", "system"]) {
+      expect(parsePatch({ appearance })).toBeNull();
+      expect(resolvePreferences({ default_syringe: 100, weight_unit: "lb", appearance })).toEqual(DEFAULT_PREFERENCES);
+    }
   });
 
   it("takes a patch of known, valid values only", () => {
     expect(parsePatch({ defaultSyringe: 50 })).toEqual({ defaultSyringe: 50 });
-    expect(parsePatch({ weightUnit: "lb", appearance: "system" })).toEqual({ weightUnit: "lb", appearance: "system" });
+    expect(parsePatch({ weightUnit: "lb", appearance: "rose" })).toEqual({ weightUnit: "lb", appearance: "rose" });
     for (const bad of [null, "lb", {}, { defaultSyringe: 40 }, { weightUnit: "LB" }, { appearance: "dim" }, { name: "x" }, { defaultSyringe: "50" }]) {
       expect(parsePatch(bad), JSON.stringify(bad)).toBeNull();
     }
@@ -265,6 +264,7 @@ describe("R11 library", () => {
 describe("R12 Your mix", () => {
   it("reads the running cycle's plan: the saved mix, today's dose and the draw", () => {
     expect(yourMix(PA, [upcoming, running], [mixture], NOW)).toEqual({
+      mixtureId: mixture.id,
       cycleId: running.id,
       cycleName: "Recovery protocol",
       mix: "10 mg + 2 mL",
@@ -277,6 +277,7 @@ describe("R12 Your mix", () => {
 
   it("an upcoming cycle's next dose, without a saved mix: the dose only", () => {
     expect(yourMix(PB, [running, upcoming], [mixture], NOW)).toEqual({
+      mixtureId: null,
       cycleId: upcoming.id,
       cycleName: "Autumn",
       mix: null,

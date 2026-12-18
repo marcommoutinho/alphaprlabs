@@ -4,7 +4,7 @@
 // Pure and client-safe: shared by the screens, the server actions and the
 // tests.
 import Decimal from "decimal.js";
-import { type Appearance, isAppearance } from "@/lib/alpha/appearance";
+import { type Appearance, isAppearance, DEFAULT_APPEARANCE, PALETTES } from "@/lib/alpha/appearance";
 import { isSyringeCapacity, type SyringeCapacity } from "@/lib/calculator/calculator";
 import { Exact, formatAmount, parseDecimal, plain } from "@/lib/calculator/decimal";
 
@@ -17,7 +17,7 @@ export type Preferences = {
   defaultSyringe: SyringeCapacity;
   /** Weights are shown and entered in it. */
   weightUnit: WeightUnit;
-  /** Null: never chosen on the account, so the device keeps its own (the cookie; System without one). */
+  /** Null means no palette has been selected, so the account uses Volt. */
   appearance: Appearance | null;
   /** The advance heads-up before each dose time, in minutes; 0 is Off (S13; Marco, 2026-09-30). */
   headsUpMinutes: HeadsUpMinutes;
@@ -31,7 +31,7 @@ export const isHeadsUpMinutes = (value: unknown): value is HeadsUpMinutes =>
 
 /**
  * An account that never saved a preference: 100-unit, lb (Marco, 2026-09-28:
- * pounds by default, kilograms a choice), the device's own appearance, and a
+ * pounds by default, kilograms a choice), Volt, and a
  * heads-up 15 minutes before each dose (Marco, 2026-09-30).
  */
 export const DEFAULT_PREFERENCES: Preferences = { defaultSyringe: 100, weightUnit: "lb", appearance: null, headsUpMinutes: 15 };
@@ -56,9 +56,9 @@ export function resolveSyringe(saved: SyringeCapacity | null | undefined, prefer
   return saved ?? preferred;
 }
 
-/** The appearance shown on a device: the account's once chosen there, else the device's cookie. */
-export function resolveAppearance(account: Appearance | null, device: Appearance): Appearance {
-  return account ?? device;
+/** A signed-in account never inherits another person's palette on a shared device. */
+export function resolveAppearance(account: Appearance | null): Appearance {
+  return account ?? DEFAULT_APPEARANCE;
 }
 
 // ── Labels (R8's rows and their choice sheets) ──────────────────────────────
@@ -67,19 +67,8 @@ export const SYRINGE_CHOICE_LABEL: Record<SyringeCapacity, string> = { 100: "100
 export const SYRINGE_CHOICE_NOTE: Record<SyringeCapacity, string> = { 100: "1 mL", 50: "0.5 mL", 30: "0.3 mL" };
 export const WEIGHT_UNIT_LABEL: Record<WeightUnit, string> = { kg: "kg", lb: "lb" };
 export const WEIGHT_UNIT_NOTE: Record<WeightUnit, string> = { kg: "Kilograms", lb: "Pounds" };
-export const APPEARANCE_LABEL: Record<Appearance, string> = { system: "System", light: "Light", dark: "Dark" };
-export const APPEARANCE_NOTE: Record<Appearance, string> = {
-  system: "Follows your phone or computer",
-  light: "Always light",
-  dark: "Always dark",
-};
-
-/**
- * R8's Appearance row: what the account holds; before the account has a
- * choice, what this device shows, marked as this device's own.
- */
-export function appearanceRowLabel(account: Appearance | null, device: Appearance): string {
-  return account ? APPEARANCE_LABEL[account] : `${APPEARANCE_LABEL[device]} · this device`;
+export function appearanceRowLabel(account: Appearance | null): string {
+  return PALETTES[resolveAppearance(account)].label;
 }
 
 /** What a preference save changes: one or more of the four. */

@@ -2,7 +2,7 @@
 // side, passes the same acknowledgement as a researcher, turns on reminders
 // for this phone and signs out, against the real local Supabase. The push
 // service and notification permission are emulated in the browser.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { APP_ORIGIN } from "../../playwright.config";
 import { emulatePermission, fakePushService } from "../support/fake-push";
 import { ensureAccount, hydrated, serviceClient, signInAs, uniqueEmail } from "../support/local-supabase";
@@ -14,7 +14,6 @@ test.beforeAll(async () => {
   adminId = await ensureAccount({ ...ADMIN, role: "admin", acknowledged: false });
 });
 
-const accountButton = (page: Page) => page.locator('button[aria-haspopup="menu"]');
 const deviceRow = async (endpoint: string) =>
   (await serviceClient().from("push_subscriptions").select("profile_id, disabled_reason").eq("endpoint", endpoint).single())
     .data!;
@@ -50,11 +49,12 @@ test("an admin acknowledges, turns on reminders, uses the research side and swit
   // Reminders are turned on from Me › Dose reminders (client-side
   // navigation: a reload would reset the emulated push service).
   const tabs = page.getByRole("navigation", { name: "Main" });
+  await tabs.getByRole("button", { name: "More" }).click();
   await tabs.getByRole("link", { name: "Me" }).click();
   await expect(page).toHaveURL(`${APP_ORIGIN}/app/me`);
   await expect(page.getByTestId("me-reminders-value")).toHaveText("Off");
   await page.getByTestId("me-reminders").click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Reminders on this phone");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Dose reminders");
   await (await hydrated(page.getByRole("button", { name: "Turn on reminders" }))).click();
   await expect(page.locator('[data-slot="toast"]')).toHaveText("Reminders on for this device.");
   expect(await deviceRow(endpoint)).toEqual({ profile_id: adminId, disabled_reason: null });
@@ -66,29 +66,21 @@ test("an admin acknowledges, turns on reminders, uses the research side and swit
   await page.getByRole("navigation", { name: "Dose reminders" }).getByRole("link", { name: "Me" }).click();
   await expect(page.getByTestId("me-reminders-value")).toHaveText("At dose time");
 
-  // The admin's fourth tab, Business, switches to the back office; Today back.
-  await expect(tabs.getByRole("link")).toHaveText(["Today", "Cycles", "Progress", "Business", "Me"]);
+  await tabs.getByRole("button", { name: "More" }).click();
   await tabs.getByRole("link", { name: "Business" }).click();
   await expect(page).toHaveURL(`${APP_ORIGIN}/admin/business`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Business");
-  await expect(tabs.locator('[aria-current="page"]')).toHaveText("Business");
-  await expect(page.getByRole("navigation", { name: "Business" }).getByRole("link")).toHaveText([
-    "Overview",
-    "Stock",
-    "Ledger",
-    "Library",
-    "People",
-  ]);
-  await tabs.getByRole("link", { name: "Today" }).click();
+  const business = page.getByRole("navigation", { name: "Business" });
+  await expect(business.locator("a > span")).toHaveText(["Overview","Stock","Ledger","Library","People"]);
+  await page.getByRole("button", {name:"More", exact:true}).click();
+  await page.getByRole("link",{name:/Research/}).click();
   await expect(page).toHaveURL(`${APP_ORIGIN}/app/today`);
   await expect(tabs.locator('[aria-current="page"]')).toHaveText("Today");
 
-  // Signing out from the admin side (the laptop account menu) also stops this
-  // phone's reminders.
-  await page.goto(`${APP_ORIGIN}/admin/sales`);
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await accountButton(page).click();
-  await page.getByRole("menuitem", { name: "Sign out" }).click();
+  // Signing out from Me also stops reminders on this device.
+  await tabs.getByRole("button", { name:"More" }).click();
+  await tabs.getByRole("link", { name:"Me" }).click();
+  await page.getByRole("button", { name:"Sign out" }).click();
   await expect(page).toHaveURL(`${APP_ORIGIN}/auth`);
   expect(await deviceRow(endpoint)).toEqual({ profile_id: adminId, disabled_reason: "signed_out" });
 });

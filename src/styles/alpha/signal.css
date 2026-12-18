@@ -1,0 +1,350 @@
+/* Signal phone navigation. The fixed dock sits outside the scrollable document. */
+.alpha {
+  --font: var(--font-sora), system-ui, sans-serif;
+  --mono: var(--font);
+  container-type: inline-size;
+  line-height: 1.3;
+}
+.alpha :is(button, input, textarea) { word-spacing: inherit; }
+.alpha :is(button:not(:disabled), a) { cursor: pointer; }
+.alpha .app-tabbar {
+  position: fixed;
+  z-index: 50;
+  inset-inline: 0;
+  margin-inline: auto;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  width: min(calc(100% - 28px), 402px);
+  height: 58px;
+  display: flex;
+  gap: 10px;
+  font-size: 14px;
+  isolation: isolate;
+}
+.app-tabbar::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -32px -14px calc(-12px - env(safe-area-inset-bottom));
+  pointer-events: none;
+  background: linear-gradient(transparent,var(--bg) 28px);
+}
+.signal-tabs, .signal-more {
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--fut), 0 14px 30px -16px #000;
+}
+.signal-tabs { flex: 1; display: flex; padding: 4px; border-radius: 31px; }
+.signal-tabs a {
+  position: relative;
+  flex: 1;
+  border-radius: 27px;
+  font-weight: 600;
+  color: var(--fg3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+}
+.signal-tabs a[aria-current] { background: var(--sunk); color: var(--fg); }
+.signal-more { width: 58px; border-radius: 50%; display: grid; place-items: center; }
+.signal-more svg { width: 22px; height: 22px; }
+.signal-menu {
+  position: absolute;
+  right: 0;
+  bottom: 68px;
+  width: 220px;
+  max-height: calc(100dvh - 100px - env(safe-area-inset-bottom) - env(safe-area-inset-top));
+  overflow: auto;
+  background: var(--surf);
+  border-radius: 20px;
+  padding: 6px;
+  box-shadow: inset 0 0 0 1px var(--line), 0 18px 40px -14px #000;
+}
+.signal-menu a {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  height: 46px;
+  padding: 0 12px;
+  font-weight: 600;
+  border-radius: 14px;
+}
+.signal-menu a:is(:hover, :focus-visible) { background: var(--sunk); }
+.signal-badge {
+  font-style: normal;
+  font-weight: 700;
+  font-size: 10px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--miss);
+  color: var(--onmiss);
+  display: inline-grid;
+  place-items: center;
+}
+.app-tabbar[data-area=business] { width: min(calc(100% - 24px),406px); height: 62px; }
+.app-tabbar[data-area=business] .signal-tabs a {
+  flex-direction: column;
+  font-size: 10px;
+  letter-spacing: 0;
+  word-spacing: 0;
+  gap: 4px;
+}
+.signal-tabs svg { width: 20px; height: 20px; }
+.app-tabbar[data-area=business] .signal-badge {
+  position: absolute;
+  top: 6px;
+  left: calc(50% + 6px);
+  box-shadow: 0 0 0 2px var(--bg);
+}
+@keyframes signal-nav { from { transform: translateY(90px); } }
+@media (prefers-reduced-motion: no-preference) {
+  .app-tabbar { animation: signal-nav .6s .3s cubic-bezier(.2,.8,.2,1) backwards; }
+  .signal-menu { animation: signal-rise .18s both; }
+  .alpha :where(button:not(:disabled), .app-tabbar a):active { transform: scale(.97); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .alpha *, .alpha ::before, .alpha ::after {
+    animation: none !important;
+    scroll-behavior: auto !important;
+    transition: none !important;
+  }
+}
+
+/* Signal Today. Variable angle inherited by each stop keeps labels upright. */
+@property --today-rotation { syntax: "<angle>"; inherits: true; initial-value: 0deg; }
+.signal-today {
+  --mono: var(--font);
+  font-size: 14px;
+  padding-bottom: calc(var(--navh) + 44px);
+}
+.signal-today .top {display:flex;justify-content:space-between;align-items:center}
+.signal-today .chip {display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 13px;white-space:nowrap;border-radius:22px;font-size:13px;background:var(--surf);box-shadow:inset 0 0 0 1px var(--line)}
+.signal-today .chip span {color:var(--fg3);font-variant-numeric:tabular-nums}
+.signal-today .pg {display:block;flex:none;width:18px;height:18px;border-radius:50%;background:conic-gradient(var(--acc) calc(var(--p)*1turn),var(--fut) 0);-webkit-mask:radial-gradient(circle,transparent 5px,#000 5.6px);mask:radial-gradient(circle,transparent 5px,#000 5.6px)}
+.signal-today .dg {display:inline-flex;gap:3px;align-items:center}
+:is(.signal-today,.signal-day-review) .g {display:inline-block;flex:none}
+.signal-today .nm b {display:block}
+.signal-today .nm small {display:block;color:var(--fg3);font-size:12px}
+.signal-today .none {color:var(--fg3);padding:10px 0;font-size:13px}
+.signal-today .or {display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:8px;min-height:56px;border-top:1px solid var(--line)}
+.signal-today .or b {font-size:15px;font-weight:600}
+.signal-today .or .bs, .signal-today .or .bl {height:42px;padding:0 16px;border-radius:21px;font-weight:600;font-size:13px}
+.signal-today .or .bs {color:var(--fg2)}
+.signal-today .or .bl {background:var(--sunk);box-shadow:inset 0 0 0 1px var(--line)}
+.signal-today .od header {display:flex;align-items:center;gap:8px;height:46px;font-size:13px}
+.signal-today .od header b {flex:1;font-weight:600}
+.signal-today .bday {height:34px;padding:0 12px;border-radius:17px;box-shadow:inset 0 0 0 1px var(--line);font-size:12px;font-weight:600;color:var(--fg2)}
+.signal-today .open h2 {font-size:13px;font-weight:600;color:var(--fg2);display:flex;align-items:center;gap:8px}
+.signal-today .open h2 b {color:var(--onmiss);background:var(--miss);min-width:20px;height:20px;border-radius:10px;display:inline-grid;place-items:center;font-size:12px;padding:0 6px}
+.signal-today .top {height:60px;padding:0 14px 0 20px}
+.signal-today .dt {font-size:15px;font-weight:600}
+.signal-today .dt small {display:block;font-size:12px;font-weight:500;color:var(--fg3)}
+.signal-today .chip {background:none}
+.signal-today .pg {width:22px;height:4px;border-radius:2px;-webkit-mask:none;mask:none;background:linear-gradient(90deg,var(--fg) calc(var(--p)*100%),var(--fut) 0)}
+.signal-today .open {margin:22px 20px 0}
+.signal-today .open h2 {margin-bottom:4px}
+.signal-today .od {border-top:1px solid var(--line)}
+.signal-today .or {border-top:1px dashed var(--line)}
+.signal-today .dg {gap:6px}
+:is(.signal-today,.signal-day-review) .g {width:8px;height:8px;transform:rotate(45deg);border-radius:1.5px;border:1.5px solid var(--fg3)}
+:is(.signal-today,.signal-day-review) .g.xL {background:var(--fg);border-color:var(--fg)}
+:is(.signal-today,.signal-day-review) .g.xM {border-color:var(--miss);background:radial-gradient(var(--miss) 1.4px,transparent 1.9px)}
+:is(.signal-today,.signal-day-review) .g.xS {border-style:dotted}
+:is(.signal-today,.signal-day-review) .g.xD {background:var(--acc);border-color:var(--acc)}
+:is(.signal-today,.signal-day-review) .g.xN {border-color:var(--acc)}
+:is(.signal-today,.signal-day-review) .g.xR, :is(.signal-today,.signal-day-review) .g.xF, :is(.signal-today,.signal-day-review) .g.xX, :is(.signal-today,.signal-day-review) .g.xH {border-color:var(--fut)}
+.signal-today .kk {display:flex;gap:10px;align-items:center;font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--fg3);font-variant-numeric:tabular-nums;white-space:nowrap}
+.signal-today .kk span {color:var(--fg2)}
+.signal-today .xD .kk span {color:var(--acc)}
+.signal-today .xM .kk span {color:var(--miss)}
+.signal-today .xN .kk span {color:var(--fg)}
+.signal-today .pl {position:absolute;left:50%;top:50%;width:20px;height:20px;margin:-10px;border-radius:50%;box-shadow:0 0 0 2px var(--acc);animation:signal-pulse 1.8s ease-out 3 both;pointer-events:none}
+.signal-today .fold {display:flex;flex-direction:column;min-height:calc(100svh - env(safe-area-inset-top) - var(--navh) - 72px)}
+.signal-today .fold>.ob-r.gr {flex:1 0 auto;display:flex;flex-direction:column;justify-content:center}
+.signal-today .ob-r {text-align:center;padding:6px 20px 10px}
+.signal-today .ob-r .kk {justify-content:center}
+.signal-today .ob-r h2 {font-size:clamp(32px,6svh,44px);font-weight:400;letter-spacing:-.035em;line-height:1.1;margin-top:8px;white-space:nowrap}
+.signal-today .ob-u {font-size:15px;color:var(--fg3);margin-top:8px;font-variant-numeric:tabular-nums}
+.signal-today .ob-u b {color:var(--fg);font-weight:600}
+.signal-today .ob {position:relative;--R:min(56cqw,34svh);--top:42px;--hub:clamp(96px,28cqw,112px);--hy:calc(var(--top) + var(--R)*.66);--rt:22px;height:calc(var(--hy) + 78px)}
+.signal-today .ob::before {content:"";position:absolute;left:0;right:0;top:calc(var(--top) - 84px);height:220px;pointer-events:none;background:radial-gradient(52% 50% at 50% 44%,color-mix(in srgb,var(--acc) 36%,transparent),transparent)}
+.signal-today .ob.off::before {opacity:.35}
+.signal-today .ob-m {position:absolute;inset:0;overflow:hidden;-webkit-mask:linear-gradient(#000 calc(100% - 46px),transparent);mask:linear-gradient(#000 calc(100% - 46px),transparent)}
+.signal-today .ob-disc {position:absolute;left:50%;top:var(--top);width:calc(var(--R)*2);height:calc(var(--R)*2);margin-left:calc(var(--R)*-1);border-radius:50%;background:radial-gradient(circle at 50% 0,color-mix(in srgb,var(--acc) 24%,var(--surf)) 0,var(--surf) 24%,var(--bg) 58%);box-shadow:inset 0 0 0 1px var(--line),inset 0 1.5px 0 color-mix(in srgb,var(--fg) 45%,transparent)}
+.signal-today .ob-w {position:absolute;left:50%;top:calc(var(--top) + var(--R));width:0;height:0;transform:rotate(var(--today-rotation));transition:--today-rotation .7s cubic-bezier(.2,.8,.2,1)}
+.signal-today .ob-tk {position:absolute;left:calc(var(--R)*-1);top:calc(var(--R)*-1);width:calc(var(--R)*2);height:calc(var(--R)*2);border-radius:50%;background:repeating-conic-gradient(from -.3deg,var(--fut) 0 .6deg,transparent .6deg var(--tp,5deg));-webkit-mask:radial-gradient(closest-side,transparent calc(100% - 12px),#000 calc(100% - 11px),#000 calc(100% - 4px),transparent calc(100% - 3px));mask:radial-gradient(closest-side,transparent calc(100% - 12px),#000 calc(100% - 11px),#000 calc(100% - 4px),transparent calc(100% - 3px))}
+.signal-today .ob-n, .signal-today .ob-n:active {position:absolute;left:-23px;top:-23px;width:46px;height:46px;border-radius:50%;outline:0;transition:none;transform:rotate(var(--g)) translateY(calc(var(--R)*-1)) rotate(calc(-1*var(--g) - var(--today-rotation)))}
+.signal-today .ob-n.far {visibility:hidden}
+.signal-today .ob-b {position:absolute;left:10px;top:10px;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:9.5px;font-weight:700;background:var(--bg);box-shadow:inset 0 0 0 2px var(--fg3);color:var(--fg2)}
+.signal-today .ob-b svg {width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.signal-today .ob-n.xL .ob-b {background:var(--fg);color:var(--bg);box-shadow:none}
+.signal-today .ob-n.xD .ob-b {background:var(--acc);color:var(--onacc);box-shadow:0 0 18px var(--acc)}
+.signal-today .ob-n.xN .ob-b {box-shadow:inset 0 0 0 2px var(--acc);color:var(--fg)}
+.signal-today .ob-n.xM .ob-b {box-shadow:inset 0 0 0 2px var(--miss),0 0 14px -3px var(--miss);color:var(--miss)}
+.signal-today .ob-n.xS .ob-b, .signal-today .ob-n.xH .ob-b {box-shadow:none;border:1.5px dashed var(--fg3)}
+.signal-today .ob-n.xX .ob-b {box-shadow:inset 0 0 0 1.5px var(--fut);color:var(--fg3)}
+.signal-today .ob-n.on .ob-b {left:6px;top:6px;width:34px;height:34px;font-size:11.5px}
+.signal-today .ob-n.on .ob-b::before {content:"";position:absolute;inset:-6px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--fg)}
+.signal-today .ob-n:focus-visible .ob-b {outline:2px solid var(--acc);outline-offset:3px}
+.signal-today .ob-t {position:absolute;left:50%;width:max-content;transform:translateX(-50%);bottom:41px;text-align:center;line-height:1.2}
+.signal-today .ob-n.mid .ob-t {bottom:auto;top:41px}
+.signal-today .ob-t b {display:block;font-size:13px;font-weight:600;white-space:nowrap;color:var(--fg)}
+.signal-today .ob-t small {display:block;font-size:11px;color:var(--fg3);white-space:nowrap}
+.signal-today .ob-n.xD .ob-t small {color:var(--acc);font-weight:700}
+.signal-today .ob-n.xM .ob-t small {color:var(--miss);font-weight:700}
+.signal-today .ob-n.on .ob-t {display:none}
+.signal-today .ob-ray {position:absolute;left:50%;top:calc(var(--top) + var(--rt));width:2px;margin-left:-1px;height:calc(var(--R)*.66 - var(--hub)/2 - var(--rt) - 14px);border-radius:1px;background:linear-gradient(var(--acc),transparent);pointer-events:none}
+.signal-today .ob-hub {position:absolute;left:50%;top:var(--hy);width:var(--hub);height:var(--hub);margin:calc(var(--hub)/-2) 0 0 calc(var(--hub)/-2);border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;z-index:2}
+.signal-today button.ob-hub {background:var(--fg);color:var(--bg);font-size:17px;font-weight:700;box-shadow:0 0 0 8px color-mix(in srgb,var(--acc) 16%,transparent),0 0 0 9px color-mix(in srgb,var(--acc) 34%,transparent),0 18px 50px -8px var(--acc)}
+.signal-today .ob-hub .i {width:28px;height:28px;margin:0}
+.signal-today div.ob-hub {background:var(--surf);box-shadow:inset 0 0 0 1px var(--line);color:var(--fg2)}
+.signal-today .ob-sd {position:absolute;top:var(--hy);height:44px;margin-top:-22px;padding:0 12px;border-radius:22px;font-size:13px;font-weight:600;white-space:nowrap;z-index:2;display:flex;align-items:center;gap:6px;background:var(--surf);box-shadow:inset 0 0 0 1px var(--line)}
+.signal-today .ob-sd.l {right:calc(50% + var(--hub)/2 + 12px)}
+.signal-today .ob-sd.r {left:calc(50% + var(--hub)/2 + 12px);padding:0 18px}
+.signal-today .ob-sd svg {width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.signal-today .ob-sd.st {width:44px;padding:0;justify-content:center}
+.signal-today .kk, .signal-today .ob-u, .signal-today .dt small, .signal-today .chip span, .signal-today .ob-t small, .signal-today .ob-dl em, .signal-today .plan time, .signal-today .ob-b {font-family:var(--mono)}
+.signal-today .kk {font-weight:600;letter-spacing:.1em}
+.signal-today .ob-r h2 {font-weight:500;letter-spacing:-.045em}
+.signal-today .ob-u {font-size:13.5px}
+.signal-today .ob-b {font-size:9px;letter-spacing:-.04em}
+.signal-today .ob::before {height:180px;background:radial-gradient(38% 46% at 50% 46%,color-mix(in srgb,var(--acc) 30%,transparent),transparent)}
+.signal-today .ob-disc {background:repeating-radial-gradient(circle closest-side at 50% 50%,transparent 0 calc(25% - 1px),color-mix(in srgb,var(--fut) 34%,transparent) calc(25% - 1px) 25%),radial-gradient(circle at 50% 0,color-mix(in srgb,var(--acc) 14%,var(--surf)) 0,var(--surf) 16%,var(--bg) 46%);box-shadow:inset 0 0 0 1px var(--line),inset 0 1px 0 var(--acc)}
+.signal-today .ob:not(.cy) .ob-tk {background:repeating-conic-gradient(from -.3deg,var(--fg2) 0 .6deg,transparent .6deg 10deg),repeating-conic-gradient(from -.2deg,var(--fut) 0 .4deg,transparent .4deg 2.5deg)}
+.signal-today .ob-ray {width:1px;margin-left:-.5px;background:linear-gradient(var(--acc),var(--acc) 60%,transparent)}
+.signal-today button.ob-hub {background:var(--acc);color:var(--onacc);font-family:var(--mono);font-size:14px;letter-spacing:.1em;padding-left:.1em;text-transform:uppercase;box-shadow:0 0 0 5px var(--bg),0 0 0 6.5px var(--acc),0 0 34px -6px var(--acc)}
+.signal-today div.ob-hub {background:var(--bg);box-shadow:inset 0 0 0 1px var(--line),0 0 0 5px var(--bg),0 0 0 6px var(--fut)}
+.signal-today .ob-n.xD .ob-b {box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 24%,transparent)}
+.signal-today .ob-n.on .ob-b::before {inset:-5px;box-shadow:inset 0 0 0 1px var(--acc)}
+.signal-today .ob-sd, .signal-today .chip, .signal-today .cacts button, .signal-today .stt {background:color-mix(in srgb,var(--bg) 70%,transparent);box-shadow:inset 0 0 0 1px var(--fut)}
+.signal-today .kk {letter-spacing:.12em}
+.signal-today .ob-r h2 {font-weight:300}
+.signal-today .ob-u {font-size:13px;letter-spacing:0}
+.signal-today .ob-b {letter-spacing:-.02em}
+.signal-today .nm small {letter-spacing:-.02em}
+.signal-today button.ob-hub {font-size:13px;font-weight:700;letter-spacing:.14em;padding-left:.14em}
+
+.signal-today .top { flex: none; }
+.signal-today .top .chip { max-width: 57%; }
+.signal-today .chip b, .signal-today .ob-t b, .signal-today .ob-t small {
+  overflow: hidden; text-overflow: ellipsis;
+}
+.signal-today .ob-t { width: min(18.3cqw, 80px); word-spacing: .06em; }
+.signal-today .ob-r h2 { white-space: normal; overflow-wrap: anywhere; }
+.signal-today .or .nm { min-width: 0; overflow-wrap: anywhere; }
+.signal-today .ob-n { line-height: 1.2; }
+.signal-today .ob-hub .i { stroke-width: 2.4; }
+.signal-today button:disabled { opacity: .55; }
+.signal-today .ob-r { min-width: 0; }
+.signal-today .open .od header { min-height: 46px; height: auto; }
+.signal-today .open .dg { flex-wrap: wrap; max-width: 25%; }
+.signal-today .ob-sd.l { max-width: calc(50% - var(--hub) / 2 - 14px); justify-content: center; }
+@container (max-width: 360px) {
+  .signal-today .ob-sd.l { padding-inline: 7px; font-size: 12px; }
+  .signal-today .ob-t b { font-size: 11px; }
+  .signal-today .or .bs, .signal-today .or .bl { padding-inline: 12px; }
+}
+@keyframes signal-pulse{from{transform:scale(1);opacity:.9}to{transform:scale(2.1);opacity:0}}
+@keyframes signal-rise{from{opacity:0;transform:translateY(14px)}}
+@keyframes signal-fade{from{opacity:0}}
+@keyframes signal-disc{from{transform:scale(.55);opacity:0}}
+@keyframes signal-spin{from{rotate:-150deg;opacity:0}}
+@keyframes signal-spin2{from{rotate:-36deg;opacity:.2}}
+@keyframes signal-ray{from{transform:scaleY(0)}}
+@keyframes signal-hub{from{transform:scale(.2);opacity:0}}
+.signal-today .ob-disc {animation:signal-disc .9s cubic-bezier(.2,.8,.2,1) both}
+.signal-today .ob-w {animation:signal-spin 1.3s cubic-bezier(.16,.84,.24,1) both}
+.signal-today .ob-ray {transform-origin:50% 0;animation:signal-ray .5s .7s both}
+.signal-today .ob-hub {animation:signal-hub .7s .55s cubic-bezier(.3,1.5,.5,1) both}
+.signal-today .ob-sd {animation:signal-rise .5s .9s both}
+.signal-today .ob::before {animation:signal-fade 1.2s .3s both}
+.signal-today .ob-r>* {animation:signal-rise .6s both}
+.signal-today .ob-r>:nth-child(2) {animation-delay:.12s}
+.signal-today .ob-r>:nth-child(3) {animation-delay:.22s}
+.signal-today .top {animation:signal-fade .6s both}
+
+.signal-today .ob-n.on .ob-b { animation: signal-pop .45s cubic-bezier(.3,1.5,.5,1); }
+@keyframes signal-pop { from { transform: scale(.6); } }
+
+/* Me, Preferences, Support access and entry screens from Signal. */
+.signal-me {padding: 0 20px calc(var(--navh) + 48px); font-size: 14px;}
+.signal-auth {
+  padding: calc(28px + env(safe-area-inset-top)) 20px calc(32px + env(safe-area-inset-bottom));
+  display: flex; flex: 1; flex-direction: column;
+}
+.signal-auth .zen {padding-top: max(16px, calc(9svh - 28px));}
+.signal-auth :is(.mx-3, .mx-4, .mx-5) { margin-inline: 0; }
+.signal-auth .zmk {display:grid;place-items:center;width:64px;height:64px;border-radius:50%;margin-bottom:26px;font-size:15px;font-weight:700;letter-spacing:.06em;background:var(--acc);color:var(--onacc);box-shadow:0 0 0 5px var(--bg),0 0 0 6.5px var(--acc),0 0 34px -6px var(--acc)}
+.signal-auth .zh, .signal-me .zh {font-size:clamp(27px,8.4cqw,34px);font-weight:300;letter-spacing:-.04em;line-height:1.12;overflow-wrap:anywhere}
+.signal-auth .zld {font-size:13px;line-height:1.5;color:var(--fg2);margin-top:8px}
+.signal-auth form label:not(:has(input,button)) {display:block;font-size:11px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--fg3);margin-bottom:6px}
+.signal-auth form input:not(.sr-only):not([type=checkbox]) {display:block;width:100%;height:52px;padding:0 14px;border:0;border-radius:16px;background:var(--sunk);box-shadow:inset 0 0 0 1px var(--line);font:inherit;font-size:16px;color:var(--fg);outline-offset:0}
+.signal-auth form input[aria-invalid=true] {box-shadow: inset 0 0 0 1px var(--miss);}
+.signal-auth .auth-actions > :is(button[type=submit], .bg-ink, .bg-signal) {display:flex;align-items:center;justify-content:center;width:100%;height:56px;margin-top:0;border-radius:28px;background:var(--acc);color:var(--onacc);font-size:13px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;box-shadow:0 0 34px -8px var(--acc);--focus:var(--fg)}
+.signal-auth .auth-actions > p a { display: flex; align-items: center; justify-content:center; min-height:44px; color:var(--fg2); }
+.signal-me :is([id^=me-], #palette, #syringes, #weights) {
+  font-size: 11px; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; color: var(--fg3); margin: 28px 0 6px; padding: 0;
+}
+.signal-me [data-slot="group"] {background: none; border:0; border-radius:0; margin:0;}
+.signal-me :is([data-slot="group"], section:not(.ztl)) > :is(a,button)[data-testid] {
+  padding: 6px 0; min-height: 58px; height:auto; gap:12px;
+}
+.signal-me [data-slot="group"] > :is(a,button) > span:first-child,
+.signal-me section:not(.ztl) > a[data-testid] > span:first-child {font-size:15px;font-weight:600;}
+.signal-me [data-testid$="-value"] {font-size:13px;color:var(--fg2);}
+.signal-me > *, .signal-auth :is(.auth-heading, form > *) {animation:signal-rise .5s cubic-bezier(.2,.8,.2,1) backwards;}
+.signal-me > :nth-child(2) {animation-delay:.04s}
+.signal-me > :nth-child(3) {animation-delay:.08s}
+.signal-me > :nth-child(4) {animation-delay:.12s}
+.signal-me > :nth-child(5) {animation-delay:.16s}
+.signal-me > :nth-child(6) {animation-delay:.2s}
+.signal-me .av,.signal-me .status-ring,.signal-auth .zmk {animation:signal-hub .6s .1s cubic-bezier(.3,1.5,.5,1) backwards;}
+.signal-auth .zdots{display:flex;gap:6px;margin-bottom:18px}.signal-auth .zdots i{width:22px;height:3px;border-radius:2px;background:var(--fut)}.signal-auth .zdots i.on{background:var(--acc)}
+.signal-me .zq{display:flex;flex-wrap:wrap;gap:6px}
+.signal-me .zq button{min-width:44px;height:44px;padding:0 14px;border-radius:22px;font-size:13px;font-weight:600;color:var(--fg2);box-shadow:inset 0 0 0 1px var(--fut)}
+.signal-me .zq [aria-pressed=true]{background:var(--fg);color:var(--bg);box-shadow:none;--focus:var(--acc)}
+.signal-me .zq.f{flex-wrap:nowrap;background:var(--sunk);border-radius:22px;padding:3px;gap:0}.signal-me .zq.f button{flex:1;height:40px;padding:0 6px;box-shadow:none}
+.signal-me .zbr{position:relative;height:22px;margin-top:16px;border-radius:7px;box-shadow:inset 0 0 0 1px var(--fut);background:repeating-linear-gradient(90deg,var(--fut) 0 1px,transparent 1px 10%) 0 100%/100% 7px no-repeat}
+.signal-me .zbr i{position:absolute;left:0;top:0;bottom:0;width:calc(var(--p)*100%);border-radius:7px 2px 2px 7px;background:color-mix(in srgb,var(--acc) 55%,transparent);box-shadow:1.5px 0 0 var(--acc),0 0 16px -4px var(--acc)}
+.signal-me .zax{display:flex;justify-content:space-between;font-size:11px;font-weight:600;color:var(--fg3);margin-top:6px}
+.signal-me .zme{display:flex;align-items:center;gap:16px;padding:22px 0 6px}
+.signal-me .zme .av{flex:none;display:grid;place-items:center;width:72px;height:72px;border-radius:50%;font-style:normal;font-size:22px;font-weight:300;box-shadow:inset 0 0 0 1px var(--line),0 0 0 4px var(--bg),0 0 0 5.5px var(--acc),0 0 30px -6px var(--acc)}
+.signal-me .zme h1{font-size:26px;font-weight:300;letter-spacing:-.03em}.signal-me .zme p{font-size:12px;line-height:1.5;color:var(--fg3);margin-top:2px;overflow-wrap:anywhere}
+.signal-me .ztl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:18px}
+.signal-me .ztl :is(a,button){text-align:left;padding:12px;min-height:96px;border-radius:20px;box-shadow:inset 0 0 0 1px var(--line);display:flex;flex-direction:column;gap:4px}
+.signal-me .ztl i{width:8px;height:8px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--fut);margin-bottom:auto}.signal-me .ztl .on i{background:var(--acc);box-shadow:0 0 10px var(--acc)}
+.signal-me .ztl b{font-size:12.5px;line-height:1.3;font-weight:600}.signal-me .ztl small{font-size:11px;color:var(--fg3)}
+.signal-me .zso{margin-top:28px}
+.signal-me .zsh{display:flex;align-items:center;gap:16px;margin-top:14px}
+.signal-me .zsh .status-ring{flex:none;display:grid;place-items:center;width:104px;height:104px;border-radius:50%;font-size:13px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--fg3);box-shadow:inset 0 0 0 1px var(--fut),0 0 0 5px var(--bg),0 0 0 6px var(--fut)}
+.signal-me .zsh .status-ring.on{color:var(--onacc);background:var(--acc);box-shadow:0 0 0 5px var(--bg),0 0 0 6.5px var(--acc),0 0 34px -6px var(--acc)}
+
+.signal-me .ztl :is(a,button) {padding:12px 10px;overflow-wrap:anywhere}
+.signal-me .ztl b {font-size:12px}
+@container (max-width:369px){
+  .signal-me .ztl{grid-template-columns:1fr;gap:6px}
+  .signal-me .ztl :is(a,button){min-height:52px;flex-direction:row;align-items:center;gap:10px;padding:0 14px}
+  .signal-me .ztl i{margin:0}
+  .signal-me .ztl b{flex:1;font-size:13px}
+}
+
+/* Signal day review keeps the selected schedule identifiable across cycles. */
+.signal-day-review .sub { color:var(--fg3); font-size:13px; margin-bottom:12px; }
+.signal-day-review .rv li { display:flex; align-items:center; gap:10px; min-height:48px; border-top:1px solid var(--line); }
+.signal-day-review .rv b { flex:1; min-width:0; font-size:14px; font-weight:600; padding:6px 0; overflow-wrap:anywhere; }
+.signal-day-review .rv small { display:block; font-size:11px; font-weight:400; color:var(--fg3); }
+.signal-day-review .rv em { font-style:normal; font-size:12px; color:var(--fg2); }
+.signal-day-review .rv .k em { color:var(--fg3); }
+.signal-day-review .note { font-size:13px; line-height:1.45; color:var(--fg2); margin-top:10px; }
+.signal-day-review [data-slot="sheet-footer"] { border:none; padding-top:2px; }
+.signal-day-review [data-slot="sheet-footer"] button { flex:1; min-height:54px; height:auto; font-size:14px; font-weight:700; border-radius:27px; padding:6px 4px; white-space:normal; }
+
+.signal-loading i { display:block; height:68px; margin-top:10px; border-radius:20px; background:var(--sunk); }
+.signal-loading i:first-child { height:150px; }
+@media (prefers-reduced-motion: no-preference) {
+  .signal-loading i { animation: signal-loading 1s ease-in-out infinite alternate; }
+  @keyframes signal-loading { to { opacity:.35; } }
+}

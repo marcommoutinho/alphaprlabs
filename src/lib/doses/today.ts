@@ -189,6 +189,7 @@ export type TodayRow = {
 };
 
 export type TodayView = {
+  pausedCycle?: { id: string; name: string; version: number } | null;
   /** `Saturday, September 26` and the zone it is in. */
   dateLabel: string;
   /** When this view was built (epoch ms): the screen's clock until it ticks. */
@@ -198,6 +199,8 @@ export type TodayView = {
   today: string;
   /** "Day 24 of 84" of the cycle the header follows (the hero's, else the newest running one), or null. */
   cycleDay: string | null;
+  headerCycle: { id: string; name: string; day: number; total: number } | null;
+  keptByDay: Record<string, { key: string; name: string; state: "taken" | "skipped" }[]>;
   /** Every dose on the screen: today's in time order, then unconfirmed ones newest first, then each plan's next. */
   items: TodayDose[];
   /** The Now block's dose: the hero, else the first plan's next dose on a later day. */
@@ -554,18 +557,34 @@ export function todayView(input: TodayInput): TodayView {
   });
   const headerCycle = (heroEntry && running.includes(heroEntry.cycle) ? heroEntry.cycle : null) ?? running.at(-1) ?? null;
   let cycleDay: string | null = null;
+  let header: TodayView["headerCycle"] = null;
   if (headerCycle) {
     const revision = headerCycle.revisions[headerCycle.revisions.length - 1];
     const span = cycleSpan(revision);
     const localToday = localDateOf(now, revision.timeZone);
     const days = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
-    cycleDay = `Day ${days(span.start, localToday) + 1} of ${days(span.start, span.end) + 1}`;
+    const held = revision.heldDays ?? 0;
+    header = {
+      id: headerCycle.id,
+      name: headerCycle.name,
+      day: days(span.start, localToday) + 1 - held,
+      total: days(span.start, span.end) + 1 - held,
+    };
+    cycleDay = `Day ${header.day} of ${header.total}`;
   }
 
   // Site rotation: the latest dose recorded at a rotation site, by actual time.
   const uses = [...input.confirmations.values()].flat().filter((c) => !c.skipped && c.site) as (RecordedConfirmation & { site: string })[];
   const last = lastSiteUse(uses.map((c) => ({ site: c.site, actualAt: String(c.actualAt), recordedAt: String(c.recordedAt) })));
+  // Include only the settled records on dates that still have an open item.
+  const missedDates = new Set(open.map((e) => e.o.localDate));
+  const keptByDay: TodayView["keptByDay"] = {};
+  for (const e of entries) {
+    if (!missedDates.has(e.o.localDate) || (e.state !== "taken" && e.state !== "skipped")) continue;
+    (keptByDay[e.o.localDate] ??= []).push({ key: e.o.key, name: nameOf(e), state: e.state });
+  }
   const headerToday = wallOf(now.toString(), zone).slice(0, 10);
+  const paused = current.find((c) => cycleStatus(c.revisions.at(-1)!, now.toString()) === "Paused");
 
   return {
     dateLabel: longDate(wallOf(now.toString(), zone).slice(0, 10)),
@@ -573,6 +592,9 @@ export function todayView(input: TodayInput): TodayView {
     shortDate: shortDate(headerToday),
     today: headerToday,
     cycleDay,
+    headerCycle: header,
+    keptByDay,
+    pausedCycle: paused ? { id: paused.id, name: paused.name, version: paused.version } : null,
     items,
     now: nowEntry ? { key: nowEntry.o.key, mode: nowEntry === heroEntry ? (at(nowEntry.o) <= nowMs ? "due" : "later") : "next" } : null,
     sites: {
@@ -584,7 +606,7 @@ export function todayView(input: TodayInput): TodayView {
     hero,
     nothingDue,
     rows,
-    badge: entries.filter((e) => !e.ended && isAwaitingConfirmation(e.o, now.toString())).length,
+    badge: entries.filter((e) => !e.ended && !e.cycle.revisions.at(-1)?.pausedOn && isAwaitingConfirmation(e.o, now.toString())).length,
     doses,
     requested,
   };
@@ -595,7 +617,7 @@ export function pendingDoses(cycles: readonly CycleRecord[], confirmations: Read
   let count = 0;
   for (const cycle of cycles) {
     const revision = cycle.revisions.at(-1);
-    if (!revision || cycleStatus(revision, now) === "Ended") continue;
+    if (!revision || revision.pausedOn || cycleStatus(revision, now) === "Ended") continue;
     for (const occurrences of planOccurrences(cycle.revisions, confirmations.get(cycle.id) ?? []).values()) {
       count += occurrences.filter((o) => isAwaitingConfirmation(o, now)).length;
     }

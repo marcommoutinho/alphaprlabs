@@ -24,7 +24,17 @@ const TYPED = new Set(["input-change", "input-paste"]);
  * optionally every other outside sale recorded with the same name. The same
  * action and rules as before (linkSaleAction): a buyer reference only.
  */
-export function LinkSaleSheet({ saleId, buyerName, accounts }: { saleId: string; buyerName: string; accounts: BuyerAccount[] }) {
+export function LinkSaleSheet({
+  saleId,
+  buyerName,
+  accounts,
+  onLinked,
+}: {
+  onLinked?: () => void;
+  saleId: string;
+  buyerName: string;
+  accounts: BuyerAccount[];
+}) {
   const router = useRouter();
   const toast = useAlphaToast();
   const [open, setOpen] = useState(false);
@@ -49,6 +59,7 @@ export function LinkSaleSheet({ saleId, buyerName, accounts }: { saleId: string;
       }
       setOpen(false);
       if (result.toast) (result.linked ? toast.success : toast.error)({ message: result.toast });
+      if (result.linked) onLinked?.();
       router.refresh();
     } catch {
       setError("Couldn't link it. Nothing changed. Try again.");
@@ -68,12 +79,13 @@ export function LinkSaleSheet({ saleId, buyerName, accounts }: { saleId: string;
           setError(null);
           setOpen(true);
         }}
-        className="h-9 cursor-pointer rounded-[10px] bg-sunken px-3 text-[14px] font-semibold text-ink"
+        className="zp"
       >
         {LINK_BUTTON}
       </button>
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent
+          className="biz"
           title={LINK_TITLE}
           context={buyerName}
           size="auto"

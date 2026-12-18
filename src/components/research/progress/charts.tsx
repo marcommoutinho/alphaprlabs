@@ -1,31 +1,13 @@
 import { cn } from "@/lib/utils";
 import type { DoseTrack, FeelingPoint, MeasurePoint } from "@/lib/progress/screen";
 
-// R5 / D3 charts. Drawn in a stretched SVG (preserveAspectRatio "none", with
-// non-scaling strokes) so the x-scale matches the dose lanes and the axis
-// under them exactly; markers and the pre-cycle area are HTML on top, so
-// they keep their shape at any width. Decorative: the numbers they show are
-// in the text beside them (average, change, check-in rows).
-
-const W = 326;
-/** Feeling 5 at the top line, 1 at the base line (R5's 112-high chart). */
-const feelingY = (feeling: number) => 104 - (feeling - 1) * 24.5;
-const FEELING_H = 112;
-
-/** Runs of consecutive days with a value: a gap breaks the line. */
-function runs<T>(points: readonly T[], has: (p: T) => boolean): T[][] {
-  const out: T[][] = [];
-  let current: T[] = [];
-  for (const p of points) {
-    if (has(p)) current.push(p);
-    else if (current.length) {
-      out.push(current);
-      current = [];
-    }
-  }
-  if (current.length) out.push(current);
-  return out;
-}
+// The range is shared with the tracks below. Days without observations
+// have a foot mark only, so a missing check-in never reads as zero.
+const x = (fraction: number) => 8 + fraction * 284;
+// The feeling and measurement SVGs share a 300-unit viewBox. Use their
+// horizontal scale for doses and the pre-cycle overlay as well.
+const xPercent = (fraction: number) => x(fraction) / 3;
+const feelingY = (feeling: number) => 100 - (feeling - 1) * 21;
 
 /** The hatched "before the cycle" area over the first `fraction` of a chart. */
 function PreCycle({ fraction, onInk }: { fraction: number | null; onInk: boolean }) {
@@ -36,7 +18,7 @@ function PreCycle({ fraction, onInk }: { fraction: number | null; onInk: boolean
       data-slot="pre-cycle"
       className="absolute inset-y-0 left-0"
       style={{
-        width: `${fraction * 100}%`,
+        width: `${xPercent(fraction)}%`,
         background: onInk
           ? "repeating-linear-gradient(135deg, color-mix(in oklab, var(--surface) 16%, transparent) 0 2px, transparent 2px 6px)"
           : "var(--paper)",
@@ -45,87 +27,56 @@ function PreCycle({ fraction, onInk }: { fraction: number | null; onInk: boolean
   );
 }
 
-/** The feeling line over the range, gaps as gaps, the latest check-in's point in signal. */
-export function FeelingChart({
-  points,
-  preCycle,
-  className,
-}: {
-  points: readonly FeelingPoint[];
-  preCycle: number | null;
-  /** Give it its height (R5 112 px, D3 150 px). */
-  className?: string;
-}) {
-  const segments = runs(points, (p) => p.feeling !== null);
-  // The latest day with a check-in (today's, or the last before a gap up to today).
-  const last = points.findLast((p) => p.feeling !== null);
+export function FeelingChart({ points, preCycle, today }: { points: readonly FeelingPoint[]; preCycle: number | null; today: string }) {
   return (
-    <div className={cn("relative", className)} data-testid="feeling-chart" data-points={points.filter((p) => p.feeling !== null).length}>
+    <div className="relative" data-testid="feeling-chart" data-points={points.filter((p) => p.feeling !== null).length}>
       <PreCycle fraction={preCycle} onInk />
-      <svg viewBox={`0 0 ${W} ${FEELING_H}`} preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible" aria-hidden>
-        {[6, 55].map((y) => (
-          <line key={y} x1={0} x2={W} y1={y} y2={y} stroke="color-mix(in oklab, var(--surface) 14%, transparent)" strokeDasharray="2 4" vectorEffect="non-scaling-stroke" />
+      <svg viewBox="0 0 300 112" className="zch relative" role="img" aria-label="Feeling by day, gaps left empty">
+        {[1, 3, 5].map((n) => (
+          <line key={n} className="gr" x1="0" x2="300" y1={feelingY(n)} y2={feelingY(n)} />
         ))}
-        <line x1={0} x2={W} y1={104} y2={104} stroke="color-mix(in oklab, var(--surface) 30%, transparent)" vectorEffect="non-scaling-stroke" />
-        {segments
-          .filter((s) => s.length > 1)
-          .map((s) => (
-            <polyline
-              key={s[0].day}
-              fill="none"
-              stroke="var(--surface)"
-              strokeWidth={2.25}
-              strokeLinejoin="round"
-              strokeLinecap="round"
-              vectorEffect="non-scaling-stroke"
-              points={s.map((p) => `${(p.x * W).toFixed(1)},${feelingY(p.feeling!)}`).join(" ")}
-            />
-          ))}
+        {points.map((p) =>
+          p.feeling === null ? (
+            <line className="gp" key={p.day} x1={x(p.x)} x2={x(p.x)} y1="108" y2="102" />
+          ) : (
+            <g key={p.day}>
+              <line className="st" x1={x(p.x)} x2={x(p.x)} y1="108" y2={feelingY(p.feeling)} />
+              <circle className={p.day === today ? "td" : undefined} cx={x(p.x)} cy={feelingY(p.feeling)} r={points.length > 10 ? 3 : 4.5} />
+            </g>
+          ),
+        )}
       </svg>
-      {segments
-        .filter((s) => s.length === 1 && s[0] !== last)
-        .map(([p]) => (
-          <i
-            key={p.day}
-            aria-hidden
-            className="absolute size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-surface"
-            style={{ left: `${p.x * 100}%`, top: `${(feelingY(p.feeling!) / FEELING_H) * 100}%` }}
-          />
-        ))}
-      {last?.feeling ? (
-        <i
-          aria-hidden
-          data-slot="latest-point"
-          className="absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-ink bg-signal"
-          style={{ left: `${last.x * 100}%`, top: `${(feelingY(last.feeling) / FEELING_H) * 100}%`, boxSizing: "content-box" }}
-        />
-      ) : null}
+      <div className="zax" aria-hidden>
+        <span>1 Rough</span>
+        <span>3 OK</span>
+        <span>5 Great</span>
+      </div>
     </div>
   );
 }
 
-/** Each peptide's doses as ticks; today's still to take are hollow (signal outline). */
 /** "Compound A: 3 doses taken in this range" (its lane's accessible name). */
 const dosesLabel = (track: DoseTrack) => {
   const taken = track.dots.filter((d) => !d.pending).length;
   return `${track.name}: ${taken} dose${taken === 1 ? "" : "s"} taken in this range`;
 };
 
+/** Each peptide’s doses as ticks. Today’s pending items have a hollow outline. */
 export function DoseLanes({ tracks, className }: { tracks: readonly DoseTrack[]; className?: string }) {
   if (!tracks.length) return null;
   return (
     <div className={cn("contents", className)}>
       {tracks.map((track) => (
         <div key={track.key} className="contents" data-testid="dose-track">
-          <span className="truncate font-mono text-[12px] font-medium text-on-ink-2">{track.name}</span>
+          <span className="text-[12px] font-medium text-ink-2">{track.name}</span>
           <span className="relative h-3" role="img" aria-label={dosesLabel(track)}>
             {track.dots.map((dot, i) => (
               <i
                 key={i}
                 title={dot.label}
                 data-pending={dot.pending || undefined}
-                className={cn("absolute inset-y-0 w-[3px]", dot.pending ? "border border-signal" : "bg-surface")}
-                style={{ left: `calc(${dot.x * 100}% - 1.5px)` }}
+                className={cn("absolute inset-y-0 w-[3px]", dot.pending ? "border border-signal" : "bg-ink")}
+                style={{ left: `calc(${xPercent(dot.x)}% - 1.5px)` }}
               />
             ))}
           </span>
@@ -138,12 +89,12 @@ export function DoseLanes({ tracks, className }: { tracks: readonly DoseTrack[];
 /** Axis labels under the chart and lanes. */
 export function Axis({ labels, wide = false }: { labels: readonly { x: number; text: string; wide: string }[]; wide?: boolean }) {
   return (
-    <div className="relative h-4 font-mono text-[12px] font-medium text-on-ink-2" aria-hidden>
+    <div className="relative h-4 font-mono text-[12px] font-medium text-ink-2" aria-hidden>
       {labels.map((label, i) => {
         const text = wide ? label.wide : label.text;
-        const edge = i === 0 ? { left: 0 } : i === labels.length - 1 ? { right: 0 } : { left: `${label.x * 100}%` };
+        const edge = i === 0 ? { left: 0 } : i === labels.length - 1 ? { right: 0 } : { left: `${xPercent(label.x)}%`, transform: "translateX(-50%)" };
         // A middle label too close to an end would overlap it: it stays hidden.
-        const crowded = i > 0 && i < labels.length - 1 && (label.x < 0.16 || label.x > 0.8);
+        const crowded = i > 0 && i < labels.length - 1 && (label.x < 0.3 || label.x > 0.7);
         return crowded ? null : (
           <span key={i} className="absolute whitespace-nowrap" style={edge}>
             {text}
@@ -154,49 +105,22 @@ export function Axis({ labels, wide = false }: { labels: readonly { x: number; t
   );
 }
 
-/** The measurement line (R5's weight card): points on measured days, the pre-cycle area in paper. */
-export function MeasureChart({ points, preCycle, className }: { points: readonly MeasurePoint[]; preCycle: number | null; className?: string }) {
+/** The latest measurement trend uses only real entries. Show a dot for a single record. */
+export function MeasureChart({ points, preCycle }: { points: readonly MeasurePoint[]; preCycle: number | null }) {
   const values = points.map((p) => p.value);
   const max = Math.max(...values);
   const min = Math.min(...values);
-  const y = (v: number) => (max === min ? 47 : 10 + ((max - v) / (max - min)) * 65);
-  const H = 88;
+  const y = (v: number) => (max === min ? 22 : 8 + ((max - v) / (max - min)) * 28);
   return (
-    <div className={cn("relative", className)} data-testid="measure-chart">
+    <div className="relative" data-testid="measure-chart">
       <PreCycle fraction={preCycle} onInk={false} />
-      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible" aria-hidden>
-        <line x1={0} x2={W} y1={10} y2={10} stroke="var(--line)" strokeDasharray="2 4" vectorEffect="non-scaling-stroke" />
-        <line x1={0} x2={W} y1={85} y2={85} stroke="var(--line)" vectorEffect="non-scaling-stroke" />
-        {points.length > 1 ? (
-          <polyline
-            fill="none"
-            stroke="var(--ink)"
-            strokeWidth={2}
-            strokeLinejoin="round"
-            vectorEffect="non-scaling-stroke"
-            points={points.map((p) => `${(p.x * W).toFixed(1)},${y(p.value).toFixed(1)}`).join(" ")}
-          />
-        ) : null}
+      <svg className="zch relative" viewBox="0 0 300 44" role="img" aria-label="Measurement by day">
+        {points.length === 1 ? (
+          <circle cx={x(points[0].x)} cy="22" r="3" />
+        ) : (
+          <polyline pathLength="1" points={points.map((p) => x(p.x) + "," + y(p.value)).join(" ")} />
+        )}
       </svg>
-      {points.map((p) => (
-        <i
-          key={p.day}
-          aria-hidden
-          className="absolute size-[7px] -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-ink bg-surface"
-          style={{ left: `${p.x * 100}%`, top: `${(y(p.value) / H) * 100}%`, boxSizing: "content-box" }}
-        />
-      ))}
     </div>
-  );
-}
-
-/** R5's mini feeling bars: five 8×14 bars, filled up to the feeling. */
-export function FeelingBars({ feeling }: { feeling: number }) {
-  return (
-    <span className="flex gap-0.5" aria-hidden>
-      {[1, 2, 3, 4, 5].map((n) => (
-        <i key={n} className={cn("h-3.5 w-2 rounded-[2px]", n <= feeling ? "bg-ink" : "bg-sunken")} />
-      ))}
-    </span>
   );
 }

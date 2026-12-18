@@ -12,18 +12,15 @@ export const LAUNCH_SCREENS: readonly LaunchScreen[] = screens;
 export const launchImagePath = ({ width, height, ratio }: LaunchScreen, scheme: "light" | "dark") =>
   `/app-icons/launch/launch-${width * ratio}x${height * ratio}-${scheme}.png`;
 
-/** Metadata `appleWebApp.startupImage`: each screen's portrait image, light and dark by prefers-color-scheme. */
+/** Always launch in dark mode, including on devices with light system chrome. */
 export function launchImages(): LaunchImage[] {
-  return LAUNCH_SCREENS.flatMap((screen) =>
-    (["light", "dark"] as const).map((scheme) => ({
-      url: launchImagePath(screen, scheme),
-      media: [
-        `(device-width: ${screen.width}px)`,
-        `(device-height: ${screen.height}px)`,
-        `(-webkit-device-pixel-ratio: ${screen.ratio})`,
-        "(orientation: portrait)",
-        `(prefers-color-scheme: ${scheme})`,
-      ].join(" and "),
-    })),
-  );
+  return LAUNCH_SCREENS.map((screen) => ({
+    url: launchImagePath(screen, "dark"),
+    media: [
+      `(device-width: ${screen.width}px)`,
+      `(device-height: ${screen.height}px)`,
+      `(-webkit-device-pixel-ratio: ${screen.ratio})`,
+      "(orientation: portrait)",
+    ].join(" and "),
+  }));
 }

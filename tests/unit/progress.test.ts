@@ -587,6 +587,7 @@ describe("R5 Progress: dose tracks, adherence and the measurement", () => {
     const v = view();
     const all = [...planOccurrences(recomp.revisions, [lateA, mondayB]).values()].flat();
     expect(adherence(all, NOW)).toMatchObject({ taken: 2, missed: 8, percent: 20 });
+    expect(v.tiles.skipped).toEqual({ value: "0", context: "8 open" });
     expect(v.tiles.adherence).toEqual({ value: "20", unit: "%", context: "2 of 10 doses" });
     // The last 7 days only: Sep 15–21.
     expect(view({ range: "7d" }).tiles.adherence).toEqual({ value: "33", unit: "%", context: "2 of 6 doses" });

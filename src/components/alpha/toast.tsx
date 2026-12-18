@@ -73,8 +73,8 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       <SlotContext value={register}>{children}</SlotContext>
       <div
         className={cn(
-          "pointer-events-none fixed inset-x-3 z-[90] flex flex-col items-stretch",
-          "bottom-[calc(54px+env(safe-area-inset-bottom)+12px+var(--offline-bar,0px))]",
+          "pointer-events-none fixed inset-x-3 mx-auto max-w-[406px] z-[90] flex flex-col items-stretch",
+          "bottom-[calc(var(--navh)+4px+var(--offline-bar,0px))]",
           "laptop:inset-x-auto laptop:right-6 laptop:bottom-6 laptop:w-[380px]",
         )}
       >

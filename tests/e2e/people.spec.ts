@@ -9,7 +9,18 @@
 import { expect, test, type Page } from "@playwright/test";
 import { APP_ORIGIN } from "../../playwright.config";
 import { createCycle, createPeptide, day, interval, plan, tag } from "../support/cycles";
-import { ensureAccount, hydrated, latestEmail, ok, seedInvitation, serviceClient, signedInClient, signInAs, TEST_PASSWORD, uniqueEmail } from "../support/local-supabase";
+import {
+  ensureAccount,
+  hydrated,
+  latestEmail,
+  ok,
+  seedInvitation,
+  serviceClient,
+  signedInClient,
+  signInAs,
+  TEST_PASSWORD,
+  uniqueEmail,
+} from "../support/local-supabase";
 import { shot as saveShot, STATIC_TAB_BAR } from "../support/shots";
 
 const ADMIN = { email: uniqueEmail("v7-people-admin"), name: "Marco Moutinho" };
@@ -28,25 +39,29 @@ test.beforeAll(async () => {
 /** Screenshots only when asked for (SHOTS_DIR, tests/support/shots.ts). */
 const shot = (page: Page, name: string) => saveShot(page, `v7-${name}`, { style: STATIC_TAB_BAR });
 const toast = (page: Page) => page.locator('[data-slot="toast"]');
-/** A laptop table row (D8). */
-const line = (page: Page, text: string) => page.getByTestId("person-line").filter({ hasText: text });
-/** A phone row (A11). */
-const phoneRow = (page: Page, text: string) => page.getByTestId("person-row").filter({ hasText: text });
+/** Account rows are disambiguated by email at every width. */
+const line = (page: Page, text: string) => page.getByTestId("person-row").filter({ hasText: text });
 
 async function openPeople(page: Page) {
   await signInAs(page, APP_ORIGIN, ADMIN.email);
   await expect(page).toHaveURL(`${APP_ORIGIN}/app/today`);
   await page.goto(`${APP_ORIGIN}/admin/people`);
+  await page.addStyleTag({ content: "nextjs-portal {display:none !important}" });
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("People");
 }
 
-test("laptop: an admin invites an admin (confirm first), who accepts from the email and opens the back office", async ({ browser, page }) => {
+test("laptop: an admin invites an admin (confirm first), who accepts from the email and opens the back office", async ({
+  browser,
+  page,
+}) => {
   test.setTimeout(90_000);
   await page.setViewportSize(LAPTOP);
   const email = uniqueEmail("v7-people-newcomer");
   await openPeople(page);
-  await expect(page.getByTestId("people-meta")).toHaveText(/^\d+ researchers? · \d+ admins?$/);
-  const form = page.getByTestId("invite-form-card");
+  await expect(page.getByTestId("researchers").getByRole("heading")).toHaveText(/^Researchers · \d+$/);
+  await expect(page.getByTestId("admins").getByRole("heading")).toHaveText(/^Admins · \d+$/);
+  await (await hydrated(page.getByTestId("quick-invite"))).click();
+  const form = page.getByTestId("invite-form-sheet");
   await (await hydrated(form.getByLabel("Name", { exact: true }))).fill("Natasha Park");
   await form.getByLabel("Email", { exact: true }).fill(email);
   const access = form.getByRole("group", { name: "Access" });
@@ -65,10 +80,11 @@ test("laptop: an admin invites an admin (confirm first), who accepts from the em
   await form.getByTestId("send-invitation").click();
   await form.getByRole("button", { name: "Send admin invitation" }).click();
   await expect(toast(page)).toContainText(`Invitation sent to ${email}`);
-  const invited = page.getByTestId("admins").getByTestId("person-line").filter({ hasText: email });
+  const invited = page.getByTestId("admins").getByTestId("person-row").filter({ hasText: email });
   await expect(invited).toHaveAttribute("data-kind", "invite");
   await expect(invited.getByTestId("person-status")).toHaveText(/^Invited · expires \w{3} \d+$/);
-  // The form is back to a researcher invitation.
+  // A new form defaults back to a researcher invitation.
+  await page.getByTestId("quick-invite").click();
   await expect(access.getByRole("button", { name: "Researcher" })).toHaveAttribute("aria-pressed", "true");
 
   // The email is anonymous and role-neutral.
@@ -90,7 +106,13 @@ test("laptop: an admin invites an admin (confirm first), who accepts from the em
   await expect(invitee.getByText("Marco")).toHaveCount(0);
   await (await hydrated(invitee.getByLabel("Password · 8 characters or more"))).fill(TEST_PASSWORD);
   await invitee.getByRole("button", { name: "Continue" }).click();
-  await (await hydrated(invitee.getByRole("checkbox", { name: "I am a researcher using this app for my own research, and I have read and accept these terms." }))).click();
+  await (
+    await hydrated(
+      invitee.getByRole("checkbox", {
+        name: "I am a researcher using this app for my own research, and I have read and accept these terms.",
+      }),
+    )
+  ).click();
   await invitee.getByRole("button", { name: "Agree and continue" }).click();
   // R16, the install guide: later.
   await expect(invitee).toHaveURL(`${APP_ORIGIN}/auth/install`);
@@ -103,7 +125,7 @@ test("laptop: an admin invites an admin (confirm first), who accepts from the em
 
   // Accepted: the invitation row becomes the admin's account.
   await page.reload();
-  const joined = page.getByTestId("admins").getByTestId("person-line").filter({ hasText: email });
+  const joined = page.getByTestId("admins").getByTestId("person-row").filter({ hasText: email });
   await expect(joined).toHaveAttribute("data-kind", "account");
   await expect(joined).toContainText("Natasha Park");
   await expect(joined.getByTestId("person-status")).toHaveText("Admin");
@@ -116,7 +138,7 @@ for (const scheme of ["light", "dark"] as const) {
     await page.setViewportSize(PHONE);
     const email = uniqueEmail(`v7-people-phone-${scheme}`);
     await openPeople(page);
-    await expect(page.getByRole("main").getByRole("link", { name: "Business", exact: true })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Business" }).getByRole("link", { name: "Overview" })).toBeVisible();
     await shot(page, `people-phone-${scheme}`);
 
     await (await hydrated(page.getByLabel("Email to invite"))).fill(email);
@@ -124,7 +146,10 @@ for (const scheme of ["light", "dark"] as const) {
     const sheet = page.getByRole("dialog", { name: "Invite someone" });
     await expect(sheet.getByLabel("Email", { exact: true })).toHaveValue(email);
     await sheet.getByLabel("Name", { exact: true }).fill("Dana Lin");
-    await expect(sheet.getByRole("group", { name: "Access" }).getByRole("button", { name: "Researcher" })).toHaveAttribute("aria-pressed", "true");
+    await expect(sheet.getByRole("group", { name: "Access" }).getByRole("button", { name: "Researcher" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     await shot(page, `people-invite-sheet-phone-${scheme}`);
     await sheet.getByTestId("send-invitation").click();
     await expect(toast(page)).toContainText(`Invitation sent to ${email}`);
@@ -168,15 +193,19 @@ test("a shared history opens read-only; after the share stops, the next request 
   const researcherDb = await signedInClient(RESEARCHER.email);
   const peptide = await createPeptide(await signedInClient(ADMIN.email), `V7 People peptide ${tag()}`);
   const cycleName = `Recovery protocol ${tag()}`;
-  await createCycle(researcherDb, { name: cycleName, goal: "Leaner by October", plans: [plan(peptide, [interval(day(-3), day(24), "0.25", 1)])] });
+  await createCycle(researcherDb, {
+    name: cycleName,
+    goal: "Leaner by October",
+    plans: [plan(peptide, [interval(day(-3), day(24), "0.25", 1)])],
+  });
   const history = `${APP_ORIGIN}/admin/people/${id.researcher}`;
   await page.setViewportSize(LAPTOP);
   await openPeople(page);
-  await expect(line(page, RESEARCHER.email).getByTestId("view-history")).toHaveCount(0);
+  await expect(line(page, RESEARCHER.email).and(page.getByRole("link"))).toHaveCount(0);
 
   await ok(researcherDb.rpc("share_with_team"), "share");
   await page.reload();
-  await line(page, RESEARCHER.email).getByTestId("view-history").click();
+  await line(page, RESEARCHER.email).and(page.getByRole("link")).click();
   await expect(page).toHaveURL(history);
   await expect(page.getByTestId("history-banner")).toHaveText(/^Read-only · shared by Jordan on \w{3} \d+$/);
   await expect(page.getByTestId("history-sub")).toHaveText(`${cycleName} · day 4 of 28`);
@@ -192,7 +221,7 @@ test("a shared history opens read-only; after the share stops, the next request 
   }
   await page.setViewportSize(PHONE);
   await page.getByRole("main").getByRole("link", { name: "People", exact: true }).click();
-  await expect(phoneRow(page, RESEARCHER.name).getByTestId("person-status")).toHaveText(/^Shared since \w{3} \d+$/);
+  await expect(line(page, RESEARCHER.email).getByTestId("person-status")).toHaveText(/^Shared since \w{3} \d+$/);
 
   await ok(researcherDb.rpc("stop_sharing_with_team"), "stop");
   await page.goto(history);
@@ -228,22 +257,24 @@ test("a history opened a moment ago is asked for again: back through People afte
   await openPeople(page);
 
   // People → the shared history → People again, all within the app.
-  await (await hydrated(phoneRow(page, researcher.name))).click();
+  await (await hydrated(line(page, researcher.name))).click();
   await expect(page).toHaveURL(history);
   await expect(page.getByTestId("history-banner")).toBeVisible();
   await expect(page.getByText(cycleName).first()).toBeVisible();
   await (await hydrated(page.getByRole("main").getByRole("link", { name: "People", exact: true }))).click();
   await expect(page).toHaveURL(`${APP_ORIGIN}/admin/people`);
   // People itself, not its loading skeleton: the row links to the history (the share is still on).
-  await expect(phoneRow(page, researcher.name)).toHaveAttribute("href", `/admin/people/${researcherId}`);
+  await expect(line(page, researcher.name)).toHaveAttribute("href", `/admin/people/${researcherId}`);
 
   // The researcher stops sharing; seconds later the admin follows the row still on screen to the history.
   await ok(researcherDb.rpc("stop_sharing_with_team"), "stop");
   // 3 s on (within the 30 s asked about): Next.js drops a visited page by the wall clock, which on this
   // machine steps back about 2 s now and then, and would then keep it for that long.
   await page.waitForTimeout(3_000);
-  const asked = page.waitForRequest((request) => new URL(request.url()).pathname === `/admin/people/${researcherId}` && Boolean(request.headers()["rsc"]));
-  await phoneRow(page, researcher.name).click();
+  const asked = page.waitForRequest(
+    (request) => new URL(request.url()).pathname === `/admin/people/${researcherId}` && Boolean(request.headers()["rsc"]),
+  );
+  await line(page, researcher.name).click();
   await asked;
   await expect(page).toHaveURL(history);
   await expect(page.getByTestId("history-denied")).toBeVisible();
@@ -275,11 +306,11 @@ test("Back to a history after the share stops shows it's denied, never the histo
     await (await hydrated(page.getByRole("main").getByRole("link", { name: "People", exact: true }))).click();
     await expect(page).toHaveURL(`${APP_ORIGIN}/admin/people`);
     // People itself, not its loading skeleton.
-    await expect(phoneRow(page, researcher.name)).toHaveAttribute("href", `/admin/people/${researcherId}`);
+    await expect(line(page, researcher.name)).toHaveAttribute("href", `/admin/people/${researcherId}`);
   };
 
   // People → the shared history → People, then Back while it is still shared: the history, once checked again.
-  await (await hydrated(phoneRow(page, researcher.name))).click();
+  await (await hydrated(line(page, researcher.name))).click();
   await expect(page).toHaveURL(history);
   await expect(page.getByTestId("history-banner")).toBeVisible();
   await toPeople();
@@ -307,7 +338,9 @@ test("Back to a history after the share stops shows it's denied, never the histo
   expect(await (await denied).json()).toEqual({ shared: false });
   await expect(page).toHaveURL(history);
   await expect(page.getByTestId("history-denied")).toBeVisible();
-  await expect(page.getByTestId("denied-text")).toHaveText(`${researcher.name.split(" ")[0]} hasn't shared their history. Only they can turn it on, from Me.`);
+  await expect(page.getByTestId("denied-text")).toHaveText(
+    `${researcher.name.split(" ")[0]} hasn't shared their history. Only they can turn it on, from Me.`,
+  );
   await expect(page.getByText(cycleName)).toHaveCount(0);
   await expect(page.getByTestId("history-banner")).toHaveCount(0);
   expect(await page.evaluate(() => window.__historySeen)).toBe(false);
@@ -332,7 +365,13 @@ test("a researcher reaches none of People", async ({ page }) => {
   await page.setViewportSize(PHONE);
   await signInAs(page, APP_ORIGIN, RESEARCHER.email);
   await expect(page).toHaveURL(`${APP_ORIGIN}/app/today`);
-  for (const path of ["/admin/people", `/admin/people/${id.researcher}`, `/admin/people/${id.admin}`, "/admin/invitations", `/admin/support/${id.researcher}`]) {
+  for (const path of [
+    "/admin/people",
+    `/admin/people/${id.researcher}`,
+    `/admin/people/${id.admin}`,
+    "/admin/invitations",
+    `/admin/support/${id.researcher}`,
+  ]) {
     await page.goto(`${APP_ORIGIN}${path}`);
     await expect(page).toHaveURL(`${APP_ORIGIN}/app/today`);
   }

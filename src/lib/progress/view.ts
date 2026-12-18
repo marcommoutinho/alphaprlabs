@@ -38,7 +38,8 @@ export function selectedCycle(cycles: readonly CycleRecord[], selectedId: string
   if (selectedId === NO_CYCLE_PARAM) return null;
   const asked = selectedId ? cycles.find((c) => c.id === selectedId.toLowerCase()) : undefined;
   if (asked) return asked;
-  return cycles.find((c) => ["Active", "In break"].includes(cycleStatus(current(c), now))) ?? null;
+  return cycles.find((c) => ["Active", "In break"].includes(cycleStatus(current(c), now)))
+    ?? cycles.find((c) => cycleStatus(current(c), now) === "Paused") ?? null;
 }
 
 /**

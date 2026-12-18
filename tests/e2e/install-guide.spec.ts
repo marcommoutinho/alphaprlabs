@@ -132,7 +132,7 @@ for (const join of JOINS) {
       await expect(page.getByTestId("install-qr")).toHaveAttribute("data-link", TODAY_LINK);
       await expect(page.getByRole("img", { name: `QR code for ${TODAY_LINK}` })).toBeVisible();
     } else {
-      await expect(selectedTab(page).getByTestId("install-this-phone")).toHaveText("This phone");
+      await expect(page.getByTestId("install-this-phone")).toHaveText("This phone");
       await expect(page.getByTestId("install-qr")).toHaveCount(0);
     }
     // The link offered is Today, never this page's address.
@@ -288,7 +288,7 @@ test("on an iPad: Share, then More, then Add to Home Screen; no iPhone Edit Acti
   await openGuide(page, await account("ipad"));
   await expect(page.getByTestId("install-guide")).toHaveAttribute("data-platform", "ios");
   await expect(selectedTab(page)).toHaveAttribute("data-tab", "ios-safari");
-  await expect(selectedTab(page).getByTestId("install-this-phone")).toHaveText("This iPad");
+  await expect(page.getByTestId("install-this-phone")).toHaveText("This iPad");
   // Named for the iPad everywhere: the tabs, the tabpanel and its step list.
   await expect(page.getByRole("tab", { name: "iPad · Safari, This iPad", exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("tab", { name: "iPad · Chrome", exact: true })).toBeVisible();
@@ -335,7 +335,7 @@ test("on a laptop: the QR code for Today and the steps to read ahead", async ({ 
       tile: getComputedStyle(svg.parentElement!).backgroundColor,
       modules: getComputedStyle(svg.querySelector("path")!).fill,
     }));
-    expect(colors).toEqual({ tile: "rgb(242, 242, 238)", modules: "rgb(13, 14, 16)" });
+    expect(colors).toEqual({ tile: "rgb(255, 255, 255)", modules: "rgb(0, 0, 0)" });
     await expect(page.getByTestId("install-this-phone")).toHaveCount(0);
     await expect(selectedTab(page)).toHaveAttribute("data-tab", "ios-safari");
     // Read ahead for an iPhone: the iPhone's Edit Actions fallback.
@@ -357,7 +357,7 @@ test("each tab on a phone, light and dark (screens)", async ({ browser }) => {
       const ctx = await context(browser, device, { colorScheme: scheme });
       const page = await ctx.newPage();
       await openGuide(page, email);
-      await expect(selectedTab(page).getByTestId("install-this-phone")).toBeVisible();
+      await expect(page.getByTestId("install-this-phone")).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
       await shot(page, `tab-${name}-phone-${scheme}`);
       await ctx.close();
@@ -366,7 +366,7 @@ test("each tab on a phone, light and dark (screens)", async ({ browser }) => {
 });
 
 for (const device of [IOS18, LAPTOP_CHROME]) {
-  test(`the Me row and the account menu on ${device.label}: in a browser tab, never in the installed app`, async ({ browser }) => {
+  test(`More opens Me and its install row on ${device.label}: in a browser tab, never in the installed app`, async ({ browser }) => {
     const email = await account(`me-${device.label}`);
     const label = device === LAPTOP_CHROME ? "Get the app on your phone" : "Install the app";
 
@@ -374,8 +374,10 @@ for (const device of [IOS18, LAPTOP_CHROME]) {
     const page = await ctx.newPage();
     await signInAs(page, APP_ORIGIN, email);
     await expect(page).toHaveURL(`${APP_ORIGIN}/app/today`);
-    await page.goto(`${APP_ORIGIN}/app/me`);
-    // Client effects have run (the reminders row reads this device).
+    const nav = page.getByRole("navigation", { name: "Main" });
+    await (await hydrated(nav.getByRole("button", { name: "More" }))).click();
+    await nav.getByRole("link", { name: "Me" }).click();
+    await expect(page).toHaveURL(`${APP_ORIGIN}/app/me`);
     await expect(page.getByTestId("me-reminders-value")).toHaveText("Off");
     const row = page.getByTestId("me-install");
     await expect(row).toContainText(label);
@@ -383,15 +385,6 @@ for (const device of [IOS18, LAPTOP_CHROME]) {
     await (await hydrated(row)).click();
     await expect(page).toHaveURL(`${APP_ORIGIN}/app/install`);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(label);
-    if (device === LAPTOP_CHROME) {
-      await page.getByRole("button", { name: "Account menu" }).click();
-      const item = page.getByRole("menu").getByRole("menuitem", { name: label });
-      await expect(item).toBeVisible();
-      await page.goto(`${APP_ORIGIN}/app/today`);
-      await (await hydrated(page.getByRole("button", { name: "Account menu" }))).click();
-      await page.getByRole("menu").getByRole("menuitem", { name: label }).click();
-      await expect(page).toHaveURL(`${APP_ORIGIN}/app/install`);
-    }
     await ctx.close();
 
     // The installed app: neither the row nor the item, not even for a moment.
@@ -410,11 +403,6 @@ for (const device of [IOS18, LAPTOP_CHROME]) {
     await expect(app.getByTestId("me-reminders-value")).toHaveText("Off");
     await expect(app.getByTestId("me-install")).toHaveCount(0);
     expect(await app.evaluate(() => (window as unknown as { sawInstallRow: boolean }).sawInstallRow)).toBe(false);
-    if (device === LAPTOP_CHROME) {
-      await (await hydrated(app.getByRole("button", { name: "Account menu" }))).click();
-      await expect(app.getByRole("menu").getByRole("menuitem", { name: "Sign out" })).toBeVisible();
-      await expect(app.getByRole("menu").getByRole("menuitem", { name: label })).toHaveCount(0);
-    }
     await installed.close();
   });
 }

@@ -136,7 +136,7 @@ describe("Tailwind sources: the private tree has its own stylesheet", () => {
       "text-ink-2",
       "border-line",
       "rounded-btn",
-      "laptop:px-10",
+      "phone:px-10",
       "phone:hidden",
       "text-on-ink-done",
       "inset-ring-line",

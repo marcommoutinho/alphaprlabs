@@ -22,8 +22,18 @@ const NOT_MIXED = "";
 /** "Compound A · 8 mg / 2 mL · 1 mL — vial A-01 open" (a mixture takes one open vial). */
 const optionLabel = (mixture: MixtureOption) => `${mixture.label}${mixture.openVial ? ` — ${vialName(mixture.openVial, true)} open` : ""}`;
 
-/** A native select in the v3 field frame. */
-function Select({ label, value, onChange, children }: { label: string; value: string; onChange: (value: string) => void; children: React.ReactNode }) {
+/** A native select in the field frame. */
+function Select({
+  label,
+  value,
+  onChange,
+  children,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  children: React.ReactNode;
+}) {
   return (
     <label className="flex flex-col gap-1.5">
       <span className="text-[13px] font-semibold text-ink-2">{label}</span>
@@ -50,19 +60,23 @@ function InlineError({ children }: { children: string | null }) {
 }
 
 /**
- * R7's round + "Add vial": an optional label ("Vial N" when blank), the
+ * R7 "Add vial": an optional label ("Vial N" when blank), the
  * saved mixture it was mixed to (its peptide and strength come with it), or
  * "Not mixed yet" with the peptide and strength. One vial per request key.
  */
-export function AddVialSheet({ open, view, onClose }: { open: boolean; view: SuppliesView; onClose: () => void }) {
+type AddVialProps = { view: SuppliesView; onClose: () => void; onAdded: (id: string) => void };
+
+export function AddVialSheet({ open, view, onClose, onAdded }: AddVialProps & { open: boolean }) {
   return (
     <Sheet open={open} onOpenChange={(next) => (next ? null : onClose())}>
-      {open ? <AddVialBody key={view.labels.length} view={view} onClose={onClose} /> : null}
+      {/* A connection refresh can already contain the submitted vial after a lost reply.
+          Keep the user's values and request key until this dialog closes. */}
+      {open ? <AddVialBody view={view} onClose={onClose} onAdded={onAdded} /> : null}
     </Sheet>
   );
 }
 
-function AddVialBody({ view, onClose }: { view: SuppliesView; onClose: () => void }) {
+function AddVialBody({ view, onClose, onAdded }: AddVialProps) {
   const save = useSheetAction(saveVialAction);
   const request = useRequestKey();
   const firstFree = view.mixtures.find((mixture) => !mixture.openVial)?.id ?? NOT_MIXED;
@@ -81,8 +95,9 @@ function AddVialBody({ view, onClose }: { view: SuppliesView; onClose: () => voi
       peptideId: mixture ? mixture.peptideId : peptideId,
       strengthMg: mixture ? mixture.strengthMg : strength,
     };
-    save.run({ ...form, requestKey: request.keyFor(form) }, () => {
+    save.run({ ...form, requestKey: request.keyFor(form) }, ({ addedVialId }) => {
       request.done();
+      if (addedVialId) onAdded(addedVialId);
       onClose();
     });
   };
@@ -129,7 +144,13 @@ function AddVialBody({ view, onClose }: { view: SuppliesView; onClose: () => voi
               ))}
             </Select>
             <Field label="Strength">
-              <NumberInput value={strength} onChange={(e) => setStrength(e.target.value)} placeholder="e.g. 10" unit="mg" aria-label="Strength (mg)" />
+              <NumberInput
+                value={strength}
+                onChange={(e) => setStrength(e.target.value)}
+                placeholder="e.g. 10"
+                unit="mg"
+                aria-label="Strength (mg)"
+              />
             </Field>
           </>
         )}
@@ -149,7 +170,12 @@ export function UnopenedSheet({ group, onClose, onPick }: { group: UnopenedGroup
         <SheetContent title={group.title} context={`Unopened · ${group.vials.length}`} size="auto">
           <div className="divide-y divide-line overflow-hidden rounded-group border border-line bg-surface">
             {group.vials.map((vial) => (
-              <button key={vial.id} type="button" className="flex min-h-14 w-full cursor-pointer items-center gap-3 px-4 py-2 text-left" onClick={() => onPick(vial.id)}>
+              <button
+                key={vial.id}
+                type="button"
+                className="flex min-h-14 w-full cursor-pointer items-center gap-3 px-4 py-2 text-left"
+                onClick={() => onPick(vial.id)}
+              >
                 <span className="min-w-0 flex-1 font-mono text-[13px] text-ink-2">{vial.meta}</span>
                 <ChevronRight className="size-[18px] shrink-0 text-ink-3" aria-hidden />
               </button>
@@ -167,22 +193,39 @@ export function UnopenedSheet({ group, onClose, onPick }: { group: UnopenedGroup
  * history (doses and corrections, each dose linking to its record), and
  * Mark finished (asks first) or, once finished, Reopen.
  */
-export function VialSheet({ vial, view, onClose }: { vial: VialCard | null; view: SuppliesView; onClose: () => void }) {
+export function VialSheet({
+  vial,
+  view,
+  onClose,
+  finish = false,
+}: {
+  vial: VialCard | null;
+  view: SuppliesView;
+  onClose: () => void;
+  finish?: boolean;
+}) {
   return (
     <Sheet open={vial !== null} onOpenChange={(next) => (next ? null : onClose())}>
-      {vial ? <VialBody key={vial.id} vial={vial} view={view} onClose={onClose} /> : null}
+      {vial ? <VialBody key={vial.id} finishRequested={finish} vial={vial} view={view} onClose={onClose} /> : null}
     </Sheet>
   );
 }
 
-function VialBody({ vial, view, onClose }: { vial: VialCard; view: SuppliesView; onClose: () => void }) {
-  const [confirming, setConfirming] = useState(false);
+function VialBody({ vial, view, onClose, finishRequested }: { vial: VialCard; view: SuppliesView; onClose: () => void; finishRequested: boolean }) {
+  const [confirming, setConfirming] = useState(finishRequested && vial.open);
   const finish = useSheetAction(finishVialAction);
   const reopen = useSheetAction(reopenVialAction);
   const low = vial.tag !== null;
 
   const footer = !vial.open ? (
-    <Button needsConnection size="lg" variant="ink" block saving={reopen.pending} onClick={() => reopen.run({ id: vial.id, label: vial.label }, onClose)}>
+    <Button
+      needsConnection
+      size="lg"
+      variant="ink"
+      block
+      saving={reopen.pending}
+      onClick={() => reopen.run({ id: vial.id, label: vial.label }, onClose)}
+    >
       Reopen
     </Button>
   ) : confirming ? (
@@ -190,7 +233,14 @@ function VialBody({ vial, view, onClose }: { vial: VialCard; view: SuppliesView;
       <Button size="lg" variant="outline" onClick={() => setConfirming(false)}>
         Cancel
       </Button>
-      <Button needsConnection size="lg" variant="ink" saving={finish.pending} onClick={() => finish.run({ id: vial.id, label: vial.label }, onClose)} data-testid="finish-confirm">
+      <Button
+        needsConnection
+        size="lg"
+        variant="ink"
+        saving={finish.pending}
+        onClick={() => finish.run({ id: vial.id, label: vial.label }, onClose)}
+        data-testid="finish-confirm"
+      >
         Finish vial
       </Button>
     </>
@@ -204,8 +254,8 @@ function VialBody({ vial, view, onClose }: { vial: VialCard; view: SuppliesView;
     <SheetContent title={vial.title} context={vial.meta} footer={footer}>
       {confirming ? (
         <p role="alert" className="mx-2 rounded-[14px] bg-sunken px-3.5 py-3 text-[14px] leading-5 text-ink-2">
-          Finish {vialName(vial.label, true)}? It moves to finished with its history. Confirmed doses stop deducting from it, and its mixture can take a new vial. You can
-          reopen it.
+          Finish {vialName(vial.label, true)}? It moves to finished with its history. Confirmed doses stop deducting from it, and its mixture can take
+          a new vial. You can reopen it.
         </p>
       ) : null}
 
@@ -245,7 +295,13 @@ function VialBody({ vial, view, onClose }: { vial: VialCard; view: SuppliesView;
         {vial.history.length ? (
           <ol className="divide-y divide-line">
             {vial.history.map((entry) => (
-              <li key={entry.id} className="flex items-center gap-3 py-2.5 text-[14px]" data-testid="vial-history-row" data-kind={entry.kind} data-discrepancy={entry.discrepancy}>
+              <li
+                key={entry.id}
+                className="flex items-center gap-3 py-2.5 text-[14px]"
+                data-testid="vial-history-row"
+                data-kind={entry.kind}
+                data-discrepancy={entry.discrepancy}
+              >
                 <span className="min-w-0 flex-1">
                   <span className="block font-mono text-[13px]">{entry.when || "Dose not readable"}</span>
                   <span className="block text-[13px] text-ink-3">
@@ -333,7 +389,8 @@ function VialDetails({ vial, view }: { vial: VialCard; view: SuppliesView }) {
   const [label, setLabel] = useState(vial.label);
   const [mixtureId, setMixtureId] = useState(vial.mixtureId && view.mixtures.some((m) => m.id === vial.mixtureId) ? vial.mixtureId : NOT_MIXED);
   const options = view.mixtures.filter((m) => m.peptideId === vial.peptideId && m.strengthMg === vial.strengthMg);
-  const changed = label !== vial.label || (mixtureId || null) !== (vial.mixtureId && view.mixtures.some((m) => m.id === vial.mixtureId) ? vial.mixtureId : null);
+  const changed =
+    label !== vial.label || (mixtureId || null) !== (vial.mixtureId && view.mixtures.some((m) => m.id === vial.mixtureId) ? vial.mixtureId : null);
   return (
     <section aria-labelledby={`details-${vial.id}`} className="flex flex-col gap-3 px-2">
       <h3 id={`details-${vial.id}`} className="text-[13px] font-semibold text-ink-2">
@@ -355,7 +412,8 @@ function VialDetails({ vial, view }: { vial: VialCard; view: SuppliesView }) {
       </p>
       <InlineError>{save.error}</InlineError>
       {changed ? (
-        <Button needsConnection
+        <Button
+          needsConnection
           variant="outline"
           size="md"
           className="self-start"

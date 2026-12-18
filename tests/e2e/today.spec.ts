@@ -80,20 +80,20 @@ test("Today confirms the due dose in one tap and the badge follows", async ({ pa
   await expect(hero.getByTestId("hero-name")).toHaveText(A);
   await expect(hero.getByTestId("hero-units")).toHaveText("8");
   await expect(hero).toContainText("0.08 mL");
-  await expect(hero).toContainText("100-unit syringe");
+  await expect(hero).toContainText("400 mcg");
   // Today's doses on the day rail, unconfirmed doses newest first, then each plan's next dose.
   const today = page.locator('[data-testid="today-row"][data-kind="today"]');
   await expect(today.getByTestId("today-row-title")).toHaveText([new RegExp(`^${A} `), new RegExp(`^${B} `)]);
-  await expect(page.getByTestId("today-overdue")).toContainText([`${B} · 1 mgNot logged`, `${A} · 400 mcgNot logged`]);
+  await expect(page.getByTestId("today-overdue")).toContainText([B, A]);
   await expect(page.locator('[data-testid="today-row"][data-kind="next"]').getByTestId("today-row-title")).toHaveText([
     new RegExp(`^${B} `),
     new RegExp(`^${A} `),
   ]);
-  await expect(page.getByTestId("today-overdue-count")).toHaveText("2 overdue");
+  await expect(page.getByTestId("today-overdue")).toHaveCount(2);
   // Two due today, two unconfirmed.
   await expect.poll(() => lastBadge(page)).toBe(4);
 
-  await (await hydrated(hero.getByRole("button", { name: "Taken", exact: true }))).click();
+  await (await hydrated(page.locator(".ob-hub"))).click();
   await expect(page.getByRole("status").filter({ hasText: `${A} · 400 mcg logged at ` })).toBeVisible();
   await expect.poll(() => lastBadge(page)).toBe(3);
   // B's 09:00 dose leads now, in mg (no saved mixture); A's shows as taken today, at the suggested site.
@@ -107,7 +107,7 @@ test("Today confirms the due dose in one tap and the badge follows", async ({ pa
   expect(Math.abs(Date.parse(recorded[0].actual_at) - Date.parse(recorded[0].recorded_at))).toBeLessThan(1000);
 
   // One more tap confirms B's dose today, at the next site in the rotation: nothing left due today.
-  await (await hydrated(hero.getByRole("button", { name: "Taken", exact: true }))).click();
+  await (await hydrated(page.locator(".ob-hub"))).click();
   await expect(page.getByTestId("today-quiet")).toContainText("All done for today");
   await expect.poll(() => lastBadge(page)).toBe(2);
   const both = await doses(cycleId);
@@ -187,11 +187,15 @@ test("the sheet records an earlier time, the amount, a site and notes", async ({
   expect(Date.parse(recorded[0].actual_at)).toBe(Date.parse(noonZoneInstant(d(-2), "07:40")));
   expect(Date.parse(recorded[0].recorded_at)).toBeGreaterThan(Date.parse(recorded[0].actual_at));
 
-  // The cycle's history (D2's table) shows what was recorded: the amount taken, the plan quietly, the site and notes.
+  // Open the actual entry from the chronological list.
   await page.goto(`${APP_ORIGIN}/app/cycles/${cycleId}`);
-  const taken = page.getByTestId("history-table-row").filter({ hasText: "Thigh L" });
-  await expect(taken).toHaveAttribute("data-state", "taken");
-  await expect(taken.getByRole("cell")).toHaveText(["Taken", `${formatShortDate(d(-2))} · 7:40 AM`, A, "300 mcg (planned 400 mcg)", "Thigh L", "Mild redness"]);
+  await page.getByTestId("history-all").click();
+  const taken = page.locator('[data-testid="history-row"][data-state="taken"]').filter({ hasText: A });
+  await taken.click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(A);
+  for (const text of [formatShortDate(d(-2)), "7:40 AM", "300 mcg", "Planned 400 mcg", "Thigh L", "Mild redness"]) {
+    await expect(page.getByRole("main")).toContainText(text);
+  }
 });
 
 test("a Taken from a screen whose mixture changed elsewhere is refused and shows the current units", async ({ page }) => {
@@ -202,7 +206,7 @@ test("a Taken from a screen whose mixture changed elsewhere is refused and shows
 
   // Another session changes the setup to 10 mg / 4 mL: 0.4 mg is now 16 units.
   await changeMixture("4");
-  await (await hydrated(hero.getByRole("button", { name: "Taken", exact: true }))).click();
+  await (await hydrated(page.locator(".ob-hub"))).click();
   const sheet = page.getByRole("dialog", { name: A });
   await expect(sheet).toContainText(DOSE_CHANGED);
   await expect(sheet.getByTestId("sheet-units")).toHaveText("= 16 units");
@@ -268,8 +272,7 @@ test("a reminder link opens its dose on a phone; an out-of-date one says so", as
   const noSideScroll = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
   expect(await noSideScroll()).toBe(true);
   // The one-tap Taken is a comfortable target on a phone.
-  const taken = await page.getByTestId("today-hero").getByRole("button", { name: "Taken", exact: true }).boundingBox();
-  expect(taken!.height).toBeGreaterThanOrEqual(44);
+  await expect.poll(async () => (await page.locator(".ob-hub").boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
 
   // The notification URL contract (sw.js): the url a dose reminder carries (S13's
   // dispatcher builds it with doseReminderUrl), /app/today?dose=<occurrence key>.

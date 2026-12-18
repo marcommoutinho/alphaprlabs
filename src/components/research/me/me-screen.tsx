@@ -15,29 +15,24 @@ import { Sheet, SheetContent } from "@/components/alpha/sheet";
 import { useSignOut } from "@/components/app-shell/use-sign-out";
 import { useThisDevice } from "@/components/push/use-install";
 import { rememberedReminders } from "@/components/push/use-reminders";
-import type { Appearance } from "@/lib/alpha/appearance";
+import { type Appearance, PALETTES, APPEARANCES, DEFAULT_APPEARANCE } from "@/lib/alpha/appearance";
 import { INSTALL_GUIDE_PATH, installItemLabel } from "@/lib/install/detect";
-import { SYRINGE_CAPACITIES, type SyringeCapacity } from "@/lib/calculator/calculator";
+import { SYRINGE_CAPACITIES } from "@/lib/calculator/calculator";
 import {
-  APPEARANCE_LABEL,
-  APPEARANCE_NOTE,
   appearanceRowLabel,
   type PreferencePatch,
   type Preferences,
   SYRINGE_CHOICE_LABEL,
-  SYRINGE_CHOICE_NOTE,
   WEIGHT_UNIT_LABEL,
-  WEIGHT_UNIT_NOTE,
   WEIGHT_UNITS,
-  type WeightUnit,
 } from "@/lib/preferences/rules";
 import { NEVER_ADDS, SUPPLIES_INTRO } from "@/lib/supplies/rules";
 import { TERMS_ME_LINK } from "@/lib/auth/terms";
 import { R8_COPY, R8_TITLE, type ShareEvent } from "@/lib/support/view";
 import { cn } from "@/lib/utils";
-import { CYCLES_MAIN } from "../cycles/cycles-list";
+import { BackBar } from "@/components/alpha/back-bar";
 import { useRequestKey, useSheetAction } from "../supplies/supplies-shared";
-import { ChoiceSheet, ShareSheet, StopSheet } from "./me-sheets";
+import { ShareSheet, StopSheet } from "./me-sheets";
 import { SettingRow } from "./setting-row";
 
 export type MeView = {
@@ -58,60 +53,45 @@ export type MeView = {
   preferences: Preferences;
   /** The account's appearance, or null: never chosen on the account. */
   appearance: Appearance | null;
-  /** This device's own choice (its cookie; System without one), shown while the account has none. */
-  deviceAppearance: Appearance;
 };
 
 const SUPPLEMENTS_NOTE = "Track supplement routines with reminders and Taken, beside your doses. Turning it off keeps every routine and record.";
-const APPEARANCES: readonly Appearance[] = ["system", "light", "dark"];
-
-type Picking = "syringe" | "weight" | "appearance" | null;
-type TrackingSheet = "vials" | "supplements" | null;
-
-/**
- * R8 Me (design v3), phone and laptop: the profile; Support access (the
- * switch opens R17 to share; stopping asks first) and the sharing history;
- * Tracking (vials and supplements on or off, dose reminders); Preferences
- * (default syringe, weight unit, appearance, stored with the account);
- * Account (the research terms, sign out). Only ever the caller's
- * own account, and never an admin's name.
- */
-export function MeScreen({ view }: { view: MeView }) {
+/** The URL preserves the current settings panel across reloads and saves. */
+export function MeScreen({ view, panel }: { view: MeView; panel?: string }) {
+  if (panel === "support" || panel === "preferences") {
+    return (
+      <main className="signal-me">
+        <BackBar href="/app/me" label="Me" />
+        <h1 className="zh">{panel === "support" ? "Support access" : "Preferences"}</h1>
+        {panel === "support" ? <SupportAccess view={view} /> : <PreferencesPanel view={view} />}
+      </main>
+    );
+  }
   return (
-    <main className={CYCLES_MAIN}>
-      <div className="laptop:grid laptop:grid-cols-12 laptop:items-start laptop:gap-x-8">
-        <div className="laptop:col-span-7">
-          <Profile view={view} />
-          <SupportAccess view={view} />
+    <main className="signal-me">
+      <header className="zme">
+        <i className="av" aria-hidden>{view.initials}</i>
+        <div className="min-w-0 wrap-anywhere">
+          <h1>{view.name}</h1>
+          <p><span data-testid="me-email">{view.email}</span><br /><span data-testid="me-since">{view.since}</span></p>
         </div>
-        <div className="laptop:col-span-5 laptop:mt-2">
-          <Tracking view={view} />
-          <Tools />
-          <PreferencesGroup view={view} />
-          <Account />
-          <p className="mx-5 mt-4 text-center font-mono text-[12px] text-ink-3 laptop:mx-0">Alpha PR Labs · research use only · v3.0</p>
-        </div>
-      </div>
+      </header>
+      <Tracking view={view} />
+      <section aria-labelledby="me-support">
+        <GroupLabel id="me-support">Support access</GroupLabel>
+        <SettingRow label={R8_TITLE} value={view.sharing ? "On" : "Off"} href="/app/me?panel=support" testId="me-access" />
+      </section>
+      <Tools />
+      <section aria-labelledby="me-preferences">
+        <GroupLabel id="me-preferences">Preferences</GroupLabel>
+        <Group>
+          <SettingRow label="Default syringe" value={SYRINGE_CHOICE_LABEL[view.preferences.defaultSyringe]} href="/app/me?panel=preferences" testId="pref-syringe" />
+          <SettingRow label="Weight unit" value={WEIGHT_UNIT_LABEL[view.preferences.weightUnit]} href="/app/me?panel=preferences" testId="pref-weight" />
+          <SettingRow label="Appearance" value={appearanceRowLabel(view.appearance)} href="/app/me?panel=preferences" testId="pref-appearance" />
+        </Group>
+      </section>
+      <Account />
     </main>
-  );
-}
-
-function Profile({ view }: { view: MeView }) {
-  return (
-    <header className="flex items-center gap-4 px-5 pt-4 laptop:px-0 laptop:pt-2">
-      <span className="flex size-16 shrink-0 items-center justify-center rounded-full bg-sunken text-[22px] font-semibold" aria-hidden>
-        {view.initials}
-      </span>
-      <div className="min-w-0">
-        <h1 className="truncate text-[26px] leading-[1.15] font-semibold tracking-[-0.02em]">{view.name}</h1>
-        <div className="mt-0.5 truncate font-mono text-[13px] text-ink-2" data-testid="me-email">
-          {view.email}
-        </div>
-        <div className="mt-0.5 text-[13px] text-ink-3" data-testid="me-since">
-          {view.since}
-        </div>
-      </div>
-    </header>
   );
 }
 
@@ -137,18 +117,16 @@ function SupportAccess({ view }: { view: MeView }) {
     });
 
   return (
-    <section aria-labelledby="me-support" className="mt-7">
-      <GroupLabel id="me-support" className="laptop:px-0">
-        Support access
-      </GroupLabel>
-      <div className="mx-3 rounded-group border border-line bg-surface px-4 py-3.5 laptop:mx-0" data-testid="support-card" data-sharing={view.sharing}>
-        <div className="flex items-center gap-3">
-          <span id={labelId} className="min-w-0 flex-1 text-base font-semibold">
-            {R8_TITLE}
-          </span>
-          <Switch checked={view.sharing} disabled={pending} onCheckedChange={(on) => setSheet(on ? "share" : "stop")} aria-labelledby={labelId} />
+    <section>
+      <div data-testid="support-card" data-sharing={view.sharing}>
+        <div className="zsh">
+          <span aria-hidden className={cn("status-ring", view.sharing && "on")}>{view.sharing ? "On" : "Off"}</span>
+          <div className="min-w-0 flex-1">
+            <div id={labelId} className="mb-2 text-[15px] font-semibold">{R8_TITLE}</div>
+            <Switch checked={view.sharing} disabled={pending} onCheckedChange={(on) => setSheet(on ? "share" : "stop")} aria-labelledby={labelId} />
+          </div>
         </div>
-        <p className="mt-2 text-[14px] leading-[1.45] text-ink-2">{R8_COPY}</p>
+        <p className="mt-5 text-[13px] leading-normal text-ink-2">{R8_COPY}</p>
         {view.sharingSince ? (
           <p className="mt-2 flex items-center gap-1.5 text-[13px] font-semibold text-done" data-testid="support-since">
             <Eye className="size-4 shrink-0" aria-hidden />
@@ -201,23 +179,19 @@ function useDeviceReminders(userId: string): string {
 
 /** R8 "Tracking": the vial and supplement switches (moved here from Supplies) and dose reminders. */
 function Tracking({ view }: { view: MeView }) {
-  const [sheet, setSheet] = useState<TrackingSheet>(null);
+  const [sheet, setSheet] = useState<"vials" | "supplements" | null>(null);
   const reminders = useDeviceReminders(view.id);
   return (
-    <section aria-labelledby="me-tracking" className="mt-6 laptop:mt-0">
-      <GroupLabel id="me-tracking" className="laptop:px-0">
-        Tracking
-      </GroupLabel>
-      <Group className="mx-3 laptop:mx-0">
-        <SettingRow label="Vials and supplies" value={view.supplyTracking ? "On" : "Off"} onClick={() => setSheet("vials")} testId="me-supplies" />
-        <SettingRow
-          label="Supplements"
-          value={view.supplementTracking ? view.routines : "Off"}
-          onClick={() => setSheet("supplements")}
-          testId="me-supplements"
-        />
-        <SettingRow label="Dose reminders" value={reminders} href="/app/notifications" testId="me-reminders" />
-      </Group>
+    <section className="ztl" aria-label="Tracking">
+      <button className={view.supplyTracking ? "on" : ""} onClick={() => setSheet("vials")} data-testid="me-supplies">
+        <i aria-hidden /><b>Vials and supplies</b><small data-testid="me-supplies-value">{view.supplyTracking ? "On" : "Off"}</small>
+      </button>
+      <button className={view.supplementTracking ? "on" : ""} onClick={() => setSheet("supplements")} data-testid="me-supplements">
+        <i aria-hidden /><b>Supplements</b><small data-testid="me-supplements-value">{view.supplementTracking ? view.routines : "Off"}</small>
+      </button>
+      <Link className={reminders === "At dose time" ? "on" : ""} href="/app/notifications" data-testid="me-reminders">
+        <i aria-hidden /><b>Dose reminders</b><small data-testid="me-reminders-value">{reminders}</small>
+      </Link>
       <TrackingSheet
         open={sheet === "vials"}
         title="Vials and supplies"
@@ -310,66 +284,48 @@ function Tools() {
   );
 }
 
-/** R8 "Preferences": each row opens its choices; a pick is saved with the account at once. */
-function PreferencesGroup({ view }: { view: MeView }) {
+function PreferencesPanel({ view }: { view: MeView }) {
   const save = useSheetAction(savePreferencesAction);
   const request = useRequestKey();
-  const [picking, setPicking] = useState<Picking>(null);
-  const [shown, setShown] = useState<{ syringe: SyringeCapacity; weight: WeightUnit; appearance: Appearance | null } | null>(null);
-  const current = save.pending && shown ? shown : { syringe: view.preferences.defaultSyringe, weight: view.preferences.weightUnit, appearance: view.appearance };
-
-  const pick = (patch: PreferencePatch, next: typeof current) => {
-    setShown(next);
+  const online = useOnline();
+  const { defaultSyringe, weightUnit, appearance } = view.preferences;
+  const pick = (patch: PreferencePatch) => {
     save.run({ requestKey: request.keyFor(patch), patch }, () => {
       request.done();
-      // This page at once (and this device's cookie); other devices follow the account on their next load.
       if (patch.appearance) applyAppearance(patch.appearance);
-      setPicking(null);
     });
   };
-
   return (
-    <section aria-labelledby="me-preferences" className="mt-6">
-      <GroupLabel id="me-preferences" className="laptop:px-0">
-        Preferences
-      </GroupLabel>
-      <Group className="mx-3 laptop:mx-0">
-        <SettingRow label="Default syringe" value={SYRINGE_CHOICE_LABEL[current.syringe]} mono onClick={() => setPicking("syringe")} testId="pref-syringe" />
-        <SettingRow label="Weight unit" value={WEIGHT_UNIT_LABEL[current.weight]} mono onClick={() => setPicking("weight")} testId="pref-weight" />
-        <SettingRow label="Appearance" value={appearanceRowLabel(current.appearance, view.deviceAppearance)} onClick={() => setPicking("appearance")} testId="pref-appearance" />
-      </Group>
-      <ChoiceSheet<SyringeCapacity>
-        open={picking === "syringe"}
-        title="Default syringe"
-        value={current.syringe}
-        choices={SYRINGE_CAPACITIES.map((c) => ({ value: c, label: SYRINGE_CHOICE_LABEL[c], note: `U-100 · ${SYRINGE_CHOICE_NOTE[c]}. A saved mix keeps its own.` }))}
-        pending={save.pending}
-        onPick={(syringe) => pick({ defaultSyringe: syringe }, { ...current, syringe })}
-        onClose={() => setPicking(null)}
-        testId="choices-syringe"
-      />
-      <ChoiceSheet<WeightUnit>
-        open={picking === "weight"}
-        title="Weight unit"
-        value={current.weight}
-        choices={WEIGHT_UNITS.map((u) => ({ value: u, label: WEIGHT_UNIT_LABEL[u], note: WEIGHT_UNIT_NOTE[u] }))}
-        pending={save.pending}
-        onPick={(weight) => pick({ weightUnit: weight }, { ...current, weight })}
-        onClose={() => setPicking(null)}
-        testId="choices-weight"
-      />
-      {/* Checked: the account's choice only. Before one, nothing is checked, so any pick (even this device's) is saved. */}
-      <ChoiceSheet<Appearance>
-        open={picking === "appearance"}
-        title="Appearance"
-        value={current.appearance}
-        choices={APPEARANCES.map((a) => ({ value: a, label: APPEARANCE_LABEL[a], note: APPEARANCE_NOTE[a] }))}
-        pending={save.pending}
-        onPick={(appearance) => pick({ appearance }, { ...current, appearance })}
-        onClose={() => setPicking(null)}
-        testId="choices-appearance"
-      />
-    </section>
+    <fieldset disabled={save.pending || !online} aria-busy={save.pending} title={online ? undefined : OFFLINE_REASON}>
+      <GroupLabel id="syringes">Default syringe</GroupLabel>
+      <div className="zq f" role="group" aria-labelledby="syringes">
+        {[...SYRINGE_CAPACITIES].reverse().map((value) => (
+          <button key={value} aria-pressed={defaultSyringe === value} onClick={() => pick({ defaultSyringe: value })}>
+            {SYRINGE_CHOICE_LABEL[value]}
+          </button>
+        ))}
+      </div>
+      <div aria-hidden className="zbr"><i style={{ width: `${1000 / defaultSyringe}%` }} /></div>
+      <div className="zax"><span>0</span><span>10 units shown</span><span>{defaultSyringe}</span></div>
+      <GroupLabel id="weights">Weight unit</GroupLabel>
+      <div className="zq f" role="group" aria-labelledby="weights">
+        {WEIGHT_UNITS.map((unit) => (
+          <button key={unit} aria-pressed={weightUnit === unit} onClick={() => pick({ weightUnit: unit })}>
+            {WEIGHT_UNIT_LABEL[unit]}
+          </button>
+        ))}
+      </div>
+      <GroupLabel id="palette">Appearance</GroupLabel>
+      <div className="zq" role="group" aria-labelledby="palette">
+        {APPEARANCES.map((key) => (
+          <button key={key} className="flex items-center gap-2" aria-pressed={(appearance ?? DEFAULT_APPEARANCE) === key} onClick={() => pick({ appearance: key })}>
+            <span aria-hidden className="size-4 rounded-full border border-black/10" style={{background: PALETTES[key].accent}} />
+            {PALETTES[key].label}
+          </button>
+        ))}
+      </div>
+      {save.error && <p role="alert">{save.error}</p>}
+    </fieldset>
   );
 }
 
@@ -388,20 +344,23 @@ function InstallRow() {
 function Account() {
   const { pending, offline, signOut } = useSignOut();
   return (
-    <Group className="mx-3 mt-6 laptop:mx-0">
+    <section aria-labelledby="me-app">
+      <GroupLabel id="me-app">App</GroupLabel>
+      <Group>
       <InstallRow />
       <SettingRow label={TERMS_ME_LINK} value="" href="/app/me/disclaimer" testId="me-disclaimer" />
+      </Group>
       <button
         type="button"
         disabled={pending || offline}
         aria-busy={pending || undefined}
         title={offline ? OFFLINE_REASON : undefined}
         onClick={signOut}
-        className="flex h-14 w-full cursor-pointer items-center justify-center gap-2 font-semibold text-missed hover:bg-[color-mix(in_oklab,var(--ink)_3%,transparent)] disabled:opacity-60"
+        className="mt-7 flex h-11 cursor-pointer items-center justify-center gap-2 rounded-full border border-[var(--fut)] px-4 text-[13px] font-semibold text-missed hover:bg-[color-mix(in_oklab,var(--ink)_3%,transparent)] disabled:opacity-60"
       >
         <LogOut className="size-[18px]" aria-hidden />
         Sign out
       </button>
-    </Group>
+    </section>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft, Plus } from "lucide-react";
+import { ChevronLeft } from "lucide-react";
 import { unstable_rethrow } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import Link from "@/components/alpha/link";
@@ -9,14 +9,10 @@ import { SegmentedLinks } from "@/components/alpha/segmented";
 import { Skeleton, SkeletonRegion } from "@/components/alpha/skeleton";
 import { useAlphaToast } from "@/components/alpha/toast";
 import { SAVE_FAILED_MESSAGE } from "@/lib/app/save";
-import { cn } from "@/lib/utils";
-import { CYCLES_MAIN } from "../cycles/cycles-list";
 
-// R7 / R13 Supplies: the header both tabs share (‹ Me, the round +, the
-// title and the Vials | Supplements control), the tracking switch, the
-// loading state, and the two client helpers their sheets use.
+import { OFFLINE_REASON, useOnline } from "@/components/alpha/online";
 
-export const SUPPLIES_MAIN = CYCLES_MAIN;
+export const SUPPLIES_MAIN = "signal-research zs";
 
 const TABS = [
   { key: "vials", label: "Vials", href: "/app/supplies" },
@@ -25,99 +21,90 @@ const TABS = [
 
 export type SuppliesTab = (typeof TABS)[number]["key"];
 
-/** "‹ Me" and the round + (phone), the title, and the Vials | Supplements control. */
-export function SuppliesHeader({ current, addLabel, onAdd }: { current: SuppliesTab; addLabel: string; onAdd: (() => void) | null }) {
+export function SuppliesHeader({
+  current,
+  tracking,
+  pending,
+  onToggle,
+}: {
+  current: SuppliesTab;
+  tracking: boolean;
+  pending: boolean;
+  onToggle: (next: boolean) => void;
+}) {
+  const online = useOnline();
   return (
     <>
-      <nav aria-label="Supplies" className="flex h-11 items-center justify-between pr-3 pl-1.5 text-[17px] text-signal-ink laptop:hidden">
-        <Link href="/app/me" className="flex h-11 items-center gap-0.5">
-          <ChevronLeft className="size-[26px]" aria-hidden />
+      <nav aria-label="Supplies" className="zb justify-between">
+        <Link href="/app/me" className="bk">
+          <ChevronLeft size={18} aria-hidden />
           Me
         </Link>
-        {onAdd ? (
-          <Button variant="soft" size="icon" aria-label={addLabel} onClick={onAdd} data-testid="supplies-add">
-            <Plus className="size-5" aria-hidden />
-          </Button>
-        ) : null}
       </nav>
-      <header className="px-5 pt-1 laptop:flex laptop:items-end laptop:gap-4 laptop:px-0 laptop:pt-0">
-        <div>
-          <Link href="/app/me" className="hidden text-[14px] text-signal-ink laptop:block">
-            ‹ Me
-          </Link>
-          <h1 className="text-[34px] leading-[1.15] font-semibold tracking-[-0.03em]">Supplies</h1>
-        </div>
-        <SegmentedLinks links={TABS} current={current} label="Vials or supplements" className="mt-3.5 laptop:mt-0 laptop:ml-auto laptop:hidden" />
-        <div className="hidden items-center gap-3 laptop:ml-auto laptop:flex">
-          <SegmentedLinks links={TABS} current={current} label="Vials or supplements (laptop)" size="sm" className="w-[280px]" />
-          {onAdd ? (
-            <Button variant="ink" size="sm" onClick={onAdd} data-testid="supplies-add-laptop">
-              <Plus className="size-4" aria-hidden />
-              {addLabel}
-            </Button>
-          ) : null}
-        </div>
+      <SegmentedLinks links={TABS} current={current} label="Vials or supplements" className="zq f" />
+      <header className="zrow">
+        <h1 className="zh">{current === "vials" ? "Vials" : "Supplements"}</h1>
+        <button
+          type="button"
+          className="zt"
+          disabled={pending || !online}
+          aria-busy={pending || undefined}
+          aria-description={!online ? OFFLINE_REASON : undefined}
+          role="switch"
+          aria-checked={tracking}
+          onClick={() => onToggle(!tracking)}
+          aria-label={current === "vials" ? "Vial tracking" : "Supplement tracking"}
+        >
+          <i />
+        </button>
       </header>
     </>
   );
 }
 
-/** The loading state of both tabs: the real header, then groups at their size. */
 export function SuppliesLoading({ label, current }: { label: string; current: SuppliesTab }) {
   return (
     <main className={SUPPLIES_MAIN}>
       <SkeletonRegion label={label}>
-        <div className="flex h-11 items-center justify-end pr-3 laptop:hidden">
-          <Skeleton className="size-11 rounded-full" />
-        </div>
-        <header className="px-5 pt-1 laptop:flex laptop:items-end laptop:px-0">
-          <h1 className="text-[34px] leading-[1.15] font-semibold tracking-[-0.03em]">Supplies</h1>
-          <Skeleton className="mt-3.5 h-11 laptop:mt-0 laptop:ml-auto laptop:h-10 laptop:w-[280px]" data-tab={current} />
+        <Skeleton className="my-3 h-11 rounded-full" />
+        <header className="zrow">
+          <h1 className="zh">{current === "vials" ? "Vials" : "Supplements"}</h1>
         </header>
-        <div className="mt-[22px] laptop:grid laptop:grid-cols-12 laptop:gap-6">
-          <div className="laptop:col-span-7">
-            <Skeleton className="mx-5 h-4 w-20 rounded-[6px] laptop:mx-0" />
-            <Skeleton className="mx-3 mt-2 h-[236px] rounded-group laptop:mx-0" />
-          </div>
-          <div className="mt-6 laptop:col-span-5 laptop:mt-0">
-            <Skeleton className="mx-5 h-4 w-24 rounded-[6px] laptop:mx-0" />
-            <Skeleton className="mx-3 mt-2 h-[158px] rounded-group laptop:mx-0" />
-          </div>
-        </div>
+        <Skeleton className="mt-2 h-[150px] rounded-group" />
+        <Skeleton className="mt-2 h-[68px] rounded-group" />
+        <Skeleton className="mt-2 h-[68px] rounded-group" />
       </SkeletonRegion>
     </main>
   );
 }
 
-/**
- * What tracking does, and where it is switched: the switches live on Me ›
- * Tracking (R8); while on, this note links there.
- */
-export function TrackingNote({ note, on, className }: { note: string; on: boolean; className?: string }) {
+export function TrackingNote({ note }: { note: string }) {
   return (
-    <p className={cn("mx-5 mt-7 text-[13px] leading-[19px] text-ink-3 laptop:mx-0", className)} data-testid="tracking-note">
+    <p className="zfn" data-testid="tracking-note">
       {note}
-      {on ? (
-        <>
-          {" "}
-          Turn it off in{" "}
-          <Link href="/app/me" className="font-semibold text-signal-ink">
-            Me › Tracking
-          </Link>
-          .
-        </>
-      ) : null}
     </p>
   );
 }
 
 /** A tracking-off block with "Turn on" (the list is hidden while it is off). */
-export function TrackingOff({ title, body, pending, onTurnOn, testId }: { title: string; body: string; pending: boolean; onTurnOn: () => void; testId: string }) {
+export function TrackingOff({
+  title,
+  body,
+  pending,
+  onTurnOn,
+  testId,
+}: {
+  title: string;
+  body: string;
+  pending: boolean;
+  onTurnOn: () => void;
+  testId: string;
+}) {
   return (
-    <section className="mx-3 mt-6 flex flex-col items-start rounded-[24px] border border-line bg-surface px-5 py-6 laptop:mx-0 laptop:max-w-[640px]" data-testid={testId}>
-      <h2 className="text-[20px] font-semibold tracking-[-0.015em]">{title}</h2>
-      <p className="mt-1 text-[15px] leading-[22px] text-ink-2">{body}</p>
-      <Button needsConnection variant="ink" size="md" className="mt-4" saving={pending} onClick={onTurnOn}>
+    <section className="zc" data-testid={testId}>
+      <h2 className="text-[17px] font-semibold">{title}</h2>
+      <p className="zld">{body}</p>
+      <Button needsConnection variant="outline" size="md" className="zp mt-3.5" saving={pending} onClick={onTurnOn}>
         Turn on
       </Button>
     </section>
@@ -127,19 +114,19 @@ export function TrackingOff({ title, body, pending, onTurnOn, testId }: { title:
 type ActionResult = { error?: string; toast?: string; tone?: string; saved?: boolean };
 
 /**
- * Runs a server action for a v3 sheet: an inline error under the form, or a
+ * Runs a server action for a sheet: an inline error under the form, or a
  * toast (success: role="status"; error: role="alert"); `onSaved` when it
  * went through. A redirect (the session ended) goes to Next.js.
  */
-export function useSheetAction<I>(action: (input: I) => Promise<ActionResult>) {
+export function useSheetAction<I, Result extends ActionResult>(action: (input: I) => Promise<Result>) {
   const toast = useAlphaToast();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const run = (input: I, onSaved?: () => void) => {
+  const run = (input: I, onSaved?: (result: Result) => void) => {
     if (pending) return;
     setError(null);
     startTransition(async () => {
-      let result: ActionResult;
+      let result: Result;
       try {
         result = await action(input);
       } catch (caught) {
@@ -149,7 +136,7 @@ export function useSheetAction<I>(action: (input: I) => Promise<ActionResult>) {
       }
       if (result.saved) {
         if (result.toast) toast.success({ message: result.toast });
-        onSaved?.();
+        onSaved?.(result);
         return;
       }
       if (result.error) setError(result.error);

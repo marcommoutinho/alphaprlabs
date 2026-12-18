@@ -18,7 +18,11 @@ export default async function RemindersReadinessPage() {
 
   return (
     <AuthFrame>
-      <RemindersStep userId={person.id} vapidPublicKey={process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? ""} />
+      <RemindersStep
+        userId={person.id}
+        headsUpMinutes={person.preferences.headsUpMinutes}
+        vapidPublicKey={process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? ""}
+      />
     </AuthFrame>
   );
 }

@@ -101,6 +101,7 @@ export function filterRows(rows: readonly LibraryRow[], filter: LibraryFilter, q
 export type Reading = { value: string; unit: string };
 
 export type YourMix = {
+  mixtureId: string | null;
   /** The cycle it comes from. */
   cycleId: string;
   cycleName: string;
@@ -135,10 +136,11 @@ export function yourMix(peptideId: string, cycles: readonly CycleRecord[], mixtu
   const doseMg = active && on ? doseAt(active, on) : null;
   const dose = doseMg ? { value: inMassUnit(doseMg, massUnit(doseMg)), unit: massUnit(doseMg) } : null;
   const mixture = mixtures.find((m) => m.planIds.includes(plan.planId)) ?? null;
-  if (!mixture) return { cycleId: cycle.id, cycleName: cycle.name, mix: null, syringe: null, strength: null, dose, draw: null };
+  if (!mixture) return { mixtureId: null, cycleId: cycle.id, cycleName: cycle.name, mix: null, syringe: null, strength: null, dose, draw: null };
   const { setup } = mixture;
   const draw = doseMg ? drawDisplay(setup, doseMg) : null;
   return {
+    mixtureId: mixture.id,
     cycleId: cycle.id,
     cycleName: cycle.name,
     mix: `${setup.vialMg} mg + ${setup.liquidMl} mL`,

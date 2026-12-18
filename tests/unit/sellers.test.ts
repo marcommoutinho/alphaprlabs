@@ -4,7 +4,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { SaleEntry } from "@/components/admin/inventory-views";
+import { SaleDetails, ReceiptLink } from "@/components/records/receipt";
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import { ToastProvider } from "@/components/alpha/toast";
 import {
@@ -42,7 +42,17 @@ const TODAY = "2026-09-27";
 const error = (result: { ok: boolean; error?: string }) => (result.ok ? "ok" : result.error);
 
 describe("A6 seller", () => {
-  const sale = { idempotencyKey: KEY, stockItemId: ITEM, soldOn: "2026-09-20", sellerId: MARCO, quantity: "2", unitPrice: "40", buyerType: "outside", buyerName: "Walk-in", expectedAllocation: [{ purchaseId: BRIAN, quantity: 2 }] };
+  const sale = {
+    idempotencyKey: KEY,
+    stockItemId: ITEM,
+    soldOn: "2026-09-20",
+    sellerId: MARCO,
+    quantity: "2",
+    unitPrice: "40",
+    buyerType: "outside",
+    buyerName: "Walk-in",
+    expectedAllocation: [{ purchaseId: BRIAN, quantity: 2 }],
+  };
 
   it("is required, as an id, and comes after the date in the designed order", () => {
     expect(validateSale(sale, TODAY)).toMatchObject({ ok: true, value: { sellerId: MARCO } });
@@ -83,7 +93,8 @@ describe("linking an outside buyer's sale", () => {
     const saleId = KEY;
     expect(validateLink({ saleId, profileId: MARCO })).toEqual({ ok: true, value: { saleId, profileId: MARCO, sameName: false } });
     expect(validateLink({ saleId, profileId: MARCO, sameName: true })).toMatchObject({ value: { sameName: true } });
-    for (const sameName of ["true", 1, "on", {}]) expect(validateLink({ saleId, profileId: MARCO, sameName })).toMatchObject({ value: { sameName: false } });
+    for (const sameName of ["true", 1, "on", {}])
+      expect(validateLink({ saleId, profileId: MARCO, sameName })).toMatchObject({ value: { sameName: false } });
     expect(error(validateLink({ saleId, profileId: "" }))).toBe(LINK_ACCOUNT_REQUIRED);
     expect(error(validateLink({ saleId: "x", profileId: MARCO }))).toMatch(/could not be identified/);
     expect(error(validateLink(null))).toMatch(/could not be identified/);
@@ -103,7 +114,9 @@ describe("linking an outside buyer's sale", () => {
 });
 
 /** A router that does nothing: "Link to account…" (a client sheet) refreshes the page after linking. */
-const router = { back() {}, forward() {}, refresh() {}, push() {}, replace() {}, prefetch() {} } as unknown as React.ContextType<typeof AppRouterContext>;
+const router = { back() {}, forward() {}, refresh() {}, push() {}, replace() {}, prefetch() {} } as unknown as React.ContextType<
+  typeof AppRouterContext
+>;
 /** Rendered as the app renders it: under the router and the v3 toasts (the link sheet uses both). */
 const html = (element: React.ReactElement) =>
   renderToStaticMarkup(createElement(AppRouterContext.Provider, { value: router }, createElement(ToastProvider, null, element)));
@@ -131,15 +144,24 @@ const SALE: SaleRecord = {
 describe("rendered", () => {
   it("a sale shows its seller; an outside sale offers the link only where accounts are given", () => {
     const account = { id: MARCO, name: "Kwame Osei", email: "kwame@example.test" };
-    const plain = text(html(createElement(SaleEntry, { sale: SALE })));
-    expect(plain).toContain("gross profit CAD 40.00 · Sold by Marco");
+    function render(sale: SaleRecord, accounts: (typeof account)[] = []) {
+      const receipt = { ...sale, items: [{ ...sale, item: "Compound A" }], accounts };
+      return (
+        text(html(createElement(SaleDetails, { sale: receipt }))) + text(html(createElement(ReceiptLink, { sale: receipt, onLinked() {} })))
+      );
+    }
+    const plain = render(SALE);
+    expect(plain).toContain("Gross profit$40.00");
+    expect(plain).toContain("Sold by Marco");
     expect(plain).not.toContain(LINK_BUTTON);
-    expect(text(html(createElement(SaleEntry, { sale: SALE, linkAccounts: [account] })))).toContain(LINK_BUTTON);
-    const linked = { ...SALE, buyerType: "account" as const, buyerProfileId: MARCO, buyerName: "Kwame Osei", originalBuyerName: "K. Osei" };
-    const linkedText = text(html(createElement(SaleEntry, { sale: linked, linkAccounts: [account] })));
-    expect(linkedText).toContain("Kwame Osei (account · recorded as K. Osei)");
+    expect(render(SALE, [account])).toContain(LINK_BUTTON);
+    const linkedText = render(
+      { ...SALE, buyerType: "account", buyerProfileId: MARCO, buyerName: "Kwame Osei", originalBuyerName: "K. Osei" },
+      [account],
+    );
+    expect(linkedText).toContain("Account · recorded as K. Osei");
     expect(linkedText).not.toContain(LINK_BUTTON);
-    expect(text(html(createElement(SaleEntry, { sale: { ...SALE, sellerId: null, sellerName: null } })))).toContain(NO_SELLER);
+    expect(render({ ...SALE, sellerId: null, sellerName: null })).toContain(NO_SELLER);
   });
 
   it("A7 By seller: two admins who share a name are told apart by email, as in A6's select", () => {

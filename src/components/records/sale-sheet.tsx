@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { isOnline } from "@/components/alpha/online";
 import { Button } from "@/components/alpha/button";
 import { buttonVariants } from "@/components/alpha/button-variants";
-import { NowBlock } from "@/components/alpha/now-block";
 import { Segmented } from "@/components/alpha/segmented";
 import { Sheet, SheetClose, SheetContent } from "@/components/alpha/sheet";
 import { useAlphaToast } from "@/components/alpha/toast";
@@ -35,15 +34,7 @@ import { useRecorder } from "./record-provider";
 type Opening = { itemId: string | null; token: number };
 
 /** A4 Record a sale (phone: full screen) / D4's drawer (laptop). */
-export function SaleSheet({
-  opening,
-  onClose,
-  onDone,
-}: {
-  opening: Opening | null;
-  onClose: () => void;
-  onDone: (token: number) => void;
-}) {
+export function SaleSheet({ opening, onClose, onDone }: { opening: Opening | null; onClose: () => void; onDone: (token: number) => void }) {
   return (
     <Sheet open={opening !== null} onOpenChange={(next) => (next ? undefined : onClose())}>
       {opening ? <SaleContent key={opening.token} opening={opening} onDone={onDone} /> : null}
@@ -64,9 +55,16 @@ function SaleContent({ opening, onDone }: { opening: Opening; onDone: (token: nu
 
   return (
     <SheetContent
+      className="biz"
       title="Record sale"
       size="screen"
-      context={data ? <DateButton value={date} max={data.today} onChange={setSoldOn} disabled={saving} label="Sale date" testId="sale-date" /> : " "}
+      context={
+        data ? (
+          <DateButton value={date} max={data.today} onChange={setSoldOn} disabled={saving} label="Sale date" testId="sale-date" />
+        ) : (
+          " "
+        )
+      }
       footer={data && data.items.length > 0 ? undefined : <FooterCancelOnly />}
       footerOn="laptop"
     >
@@ -77,16 +75,22 @@ function SaleContent({ opening, onDone }: { opening: Opening; onDone: (token: nu
       ) : data!.items.length === 0 ? (
         <NoStock />
       ) : (
-        <SaleEntry data={data!} saving={saving} setSaving={setSaving} soldOn={date} opening={opening} onDone={onDone} onStale={() => setFormRound((round) => round + 1)} />
+        <SaleEntry
+          data={data!}
+          saving={saving}
+          setSaving={setSaving}
+          soldOn={date}
+          opening={opening}
+          onDone={onDone}
+          onStale={() => setFormRound((round) => round + 1)}
+        />
       )}
     </SheetContent>
   );
 }
 
 function FooterCancelOnly() {
-  return (
-    <SheetClose className={cn(buttonVariants({ variant: "outline", size: "lg" }), "laptop:h-12")}>Cancel</SheetClose>
-  );
+  return <SheetClose className={cn(buttonVariants({ variant: "outline", size: "lg" }), "laptop:h-12")}>Cancel</SheetClose>;
 }
 
 /** No stock item exists yet: a sale needs a purchase first. */
@@ -162,12 +166,17 @@ function SaleEntry({
   const revenue = total("revenue");
   const cost = total("cost");
   const grossProfit = total("grossProfit");
-  const costLines = lines.flatMap((line) => line.now.costLines.map((lot) => ({
-    ...lot, label: multiple ? `${line.item?.label} · ${lot.label}` : lot.label, testId: "sale-cost-line",
-  })));
+  const costLines = lines.flatMap((line) =>
+    line.now.costLines.map((lot) => ({
+      ...lot,
+      label: multiple ? `${line.item?.label} · ${lot.label}` : lot.label,
+      testId: "sale-cost-line",
+    })),
+  );
   const sellers = data.sellers;
   const firsts = sellers.map((seller) => sellerFirst(seller.name));
-  const segmented = sellers.length > 0 && sellers.length <= 3 && new Set(firsts.map((name) => name.toLocaleLowerCase("en-CA"))).size === sellers.length;
+  const segmented =
+    sellers.length > 0 && sellers.length <= 3 && new Set(firsts.map((name) => name.toLocaleLowerCase("en-CA"))).size === sellers.length;
 
   const check = (): Problems => {
     const found: Problems = {};
@@ -242,7 +251,9 @@ function SaleEntry({
     const entry = {
       soldOn,
       items: lines.map(({ draft, quantity, price }) => ({
-        stockItemId: draft.itemId, quantity: String(quantity), unitPrice: price,
+        stockItemId: draft.itemId,
+        quantity: String(quantity),
+        unitPrice: price,
       })),
       sellerId,
       buyerType: buyer.accountId ? "account" : "outside",
@@ -262,14 +273,14 @@ function SaleEntry({
   return (
     <form
       noValidate
-      className="flex flex-1 flex-col gap-2.5"
+      className="flex flex-1 flex-col"
       data-testid="sale-form"
       onSubmit={(event) => {
         event.preventDefault();
         record(event.currentTarget);
       }}
     >
-      <fieldset disabled={saving} className="flex min-w-0 flex-col gap-2.5">
+      <fieldset disabled={saving} className="flex min-w-0 flex-col">
         {lines.map((line) => (
           <SaleItem
             key={line.draft.key}
@@ -279,18 +290,22 @@ function SaleEntry({
             showErrors={showErrors}
             onPreview={onPreview}
             onEdit={(changes) => {
-              setDrafts((rows) => rows.map((row) => row.key === line.draft.key ? { ...row, ...changes } : row));
+              setDrafts((rows) => rows.map((row) => (row.key === line.draft.key ? { ...row, ...changes } : row)));
               setMessage(null);
             }}
-            onRemove={multiple ? () => {
-              setDrafts((rows) => rows.filter((row) => row.key !== line.draft.key));
-              setMessage(null);
-            } : undefined}
+            onRemove={
+              multiple
+                ? () => {
+                    setDrafts((rows) => rows.filter((row) => row.key !== line.draft.key));
+                    setMessage(null);
+                  }
+                : undefined
+            }
           />
         ))}
         <button
           type="button"
-          className="min-h-12 cursor-pointer rounded-[16px] border border-dashed border-ink-3 text-base font-semibold text-ink-2 disabled:cursor-default disabled:opacity-50"
+          className="bad disabled:opacity-50"
           disabled={used.has("") || !data.items.some((item) => item.onHand > 0 && !used.has(item.id))}
           onClick={() => {
             const key = ++nextKey.current;
@@ -353,38 +368,47 @@ function SaleEntry({
         </div>
       </fieldset>
 
-      <NowBlock
-        className="rounded-[24px] px-[18px] pt-4 pb-3 laptop:rounded-[24px]"
-        data-testid="sale-now"
-        aria-live="polite"
-        aria-busy={previewPending || undefined}
-      >
-        <div className="text-[13px] text-on-ink-2">Gross profit on this sale</div>
-        <div className="mt-1.5 flex items-baseline gap-1.5">
-          <span className="text-[40px] leading-none font-semibold tracking-[-0.04em]" data-testid="sale-gross-profit">
-            {grossProfit !== null ? money(grossProfit) : "—"}
-          </span>
-          <span className="font-mono text-[14px] text-on-ink-2">CAD</span>
+      <section className="zc bnow" data-testid="sale-now" aria-live="polite" aria-busy={previewPending || undefined}>
+        <div className="kk">Gross profit on this sale</div>
+        <div className="bbig lf">
+          <strong data-testid="sale-gross-profit">{grossProfit !== null ? money(grossProfit) : "—"}</strong>
+          <small>CAD</small>
         </div>
         <NowLines
           lines={[
-            { key: "revenue", label: multiple ? `Revenue · ${lines.length} items` : lines[0].now.revenueLabel, amount: revenue !== null ? money(revenue) : "—", testId: "sale-revenue" },
+            {
+              key: "revenue",
+              label: multiple ? `Revenue · ${lines.length} items` : lines[0].now.revenueLabel,
+              amount: revenue !== null ? money(revenue) : "—",
+              testId: "sale-revenue",
+            },
             ...(cost !== null
-              ? multiple ? [
-                  {
-                    key: "cost",
-                    label: <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)} className="cursor-pointer underline underline-offset-2">Cost detail</button>,
-                    amount: `− ${money(cost)}`,
-                  },
-                  ...(expanded ? costLines : []),
-                ] : costLines
+              ? multiple
+                ? [
+                    {
+                      key: "cost",
+                      label: (
+                        <button
+                          type="button"
+                          aria-expanded={expanded}
+                          onClick={() => setExpanded(!expanded)}
+                          className="cursor-pointer underline underline-offset-2"
+                        >
+                          Cost detail
+                        </button>
+                      ),
+                      amount: `− ${money(cost)}`,
+                    },
+                    ...(expanded ? costLines : []),
+                  ]
+                : costLines
               : [
                   {
                     key: "cost",
                     testId: "sale-cost-line",
                     label: short ? "Cost · not enough stock" : previewFailed ? PREVIEW_UNAVAILABLE : "Cost",
                     amount: previewFailed ? (
-                      <button type="button" onClick={retryPreview} className="cursor-pointer text-surface underline underline-offset-2">
+                      <button type="button" onClick={retryPreview} className="cursor-pointer text-ink underline underline-offset-2">
                         Try again
                       </button>
                     ) : (
@@ -394,7 +418,7 @@ function SaleEntry({
                 ]),
           ]}
         />
-      </NowBlock>
+      </section>
 
       {message ? (
         <p role="alert" className="px-1 text-[14px] font-medium text-missed" data-testid="sale-message">
@@ -403,7 +427,16 @@ function SaleEntry({
       ) : null}
 
       <RecordFooter>
-        <Button needsConnection type="submit" size="lg" className="laptop:h-12" saving={saving} savingLabel="Recording…" disabled={blocked && !saving} data-testid="record-sale">
+        <Button
+          needsConnection
+          type="submit"
+          size="lg"
+          className="laptop:h-12"
+          saving={saving}
+          savingLabel="Recording…"
+          disabled={blocked && !saving}
+          data-testid="record-sale"
+        >
           {recordSaleLabel(revenue)}
         </Button>
       </RecordFooter>

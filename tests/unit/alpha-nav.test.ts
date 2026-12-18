@@ -1,29 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { activeKey, businessItems, isUnder, sidebarFor, tabsFor } from "@/lib/alpha/nav";
+import { activeKey, businessItems, isUnder, tabsFor } from "@/lib/alpha/nav";
 
 const labels = (items: readonly { label: string }[]) => items.map((item) => item.label);
 
-describe("app shell navigation (design v3)", () => {
-  it("phone tabs: researchers get Library, admins get Business in its place", () => {
+describe("app shell navigation (Signal)", () => {
+  it("Today and Cycles lead the dock and only admins get Business in More", () => {
     expect(labels(tabsFor("researcher"))).toEqual(["Today", "Cycles", "Progress", "Library", "Me"]);
-    expect(labels(tabsFor("admin"))).toEqual(["Today", "Cycles", "Progress", "Business", "Me"]);
+    expect(labels(tabsFor("admin"))).toEqual(["Today", "Cycles", "Progress", "Library", "Me", "Business"]);
   });
 
-  it("laptop sidebar: researcher list; admins get Research and Business groups", () => {
-    const researcher = sidebarFor("researcher");
-    expect(researcher).toHaveLength(1);
-    expect(researcher[0].label).toBeNull();
-    expect(labels(researcher[0].items)).toEqual(["Today", "Cycles", "Progress", "Library", "Supplies"]);
-    const admin = sidebarFor("admin");
-    expect(admin.map((group) => group.label)).toEqual(["Research", "Business"]);
-    expect(labels(admin[0].items)).toEqual(["Today", "Cycles", "Progress"]);
-    expect(labels(admin[1].items)).toEqual(["Overview", "Stock", "Ledger", "Library", "People"]);
+  it("provides five destinations inside Business", () => {
     expect(labels(businessItems())).toEqual(["Overview", "Stock", "Ledger", "Library", "People"]);
   });
 
   it("maps each destination to an existing route", () => {
     const hrefs = Object.fromEntries(
-      [...tabsFor("admin"), ...sidebarFor("researcher")[0].items, ...businessItems()].map((item) => [item.key, item.href]),
+      [...tabsFor("admin"), ...businessItems()].map((item) => [item.key, item.href]),
     );
     expect(hrefs).toEqual({
       today: "/app/today",
@@ -32,7 +24,6 @@ describe("app shell navigation (design v3)", () => {
       business: "/admin/business",
       me: "/app/me",
       library: "/app/library",
-      supplies: "/app/supplies",
       overview: "/admin/business",
       stock: "/admin/inventory",
       ledger: "/admin/ledger",
@@ -56,12 +47,10 @@ describe("app shell navigation (design v3)", () => {
     for (const path of ["/admin/business", "/admin/sales", "/admin/inventory/purchase", "/admin/templates", "/admin/support/1"]) {
       expect(activeKey(admin, path)).toBe("business");
     }
-    expect(activeKey(admin, "/app/library")).toBeNull();
+    expect(activeKey(admin, "/app/library")).toBe("library");
   });
 
-  it("the laptop sidebar highlights Supplies, and Business destinations own their pages", () => {
-    expect(activeKey(sidebarFor("researcher")[0].items, "/app/supplements")).toBe("supplies");
-    expect(activeKey(sidebarFor("researcher")[0].items, "/app/me")).toBeNull();
+  it("Business destinations own their pages", () => {
     const business = businessItems();
     expect(activeKey(business, "/admin/business")).toBe("overview");
     expect(activeKey(business, "/admin/business/export")).toBe("overview");
@@ -74,19 +63,16 @@ describe("app shell navigation (design v3)", () => {
   });
 
   it("Overview owns Business and Ledger owns Sales (V5): one current item, whatever was chosen", () => {
-    const business = businessItems();
-    const sidebar = sidebarFor("admin").flatMap((group) => group.items);
-    for (const items of [business, sidebar]) {
-      expect(activeKey(items, "/admin/business")).toBe("overview");
-      expect(activeKey(items, "/admin/business", "ledger")).toBe("overview");
-      expect(activeKey(items, "/admin/sales")).toBe("ledger");
-      expect(activeKey(items, "/admin/ledger")).toBe("ledger");
-      expect(activeKey(items, "/admin/sales", "overview")).toBe("ledger");
-      expect(activeKey(items, "/admin/sales/outside")).toBe("ledger");
-      expect(activeKey(items, "/admin/ledger/outside")).toBe("ledger");
-      // A choice that doesn't own the page is ignored.
-      expect(activeKey(items, "/admin/inventory", "ledger")).toBe("stock");
-    }
+    const items = businessItems();
+    expect(activeKey(items, "/admin/business")).toBe("overview");
+    expect(activeKey(items, "/admin/business", "ledger")).toBe("overview");
+    expect(activeKey(items, "/admin/sales")).toBe("ledger");
+    expect(activeKey(items, "/admin/ledger")).toBe("ledger");
+    expect(activeKey(items, "/admin/sales", "overview")).toBe("ledger");
+    expect(activeKey(items, "/admin/sales/outside")).toBe("ledger");
+    expect(activeKey(items, "/admin/ledger/outside")).toBe("ledger");
+    // A choice that doesn't own the page is ignored.
+    expect(activeKey(items, "/admin/inventory", "ledger")).toBe("stock");
   });
 
   it("V7 screens and their old addresses belong to Library and People", () => {

@@ -1,4 +1,4 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { CycleBuilder } from "@/components/research/cycles/builder/cycle-builder";
 import { requireResearcher } from "@/lib/auth/session";
 import { builderForEdit } from "@/lib/cycles/builder";
@@ -28,6 +28,7 @@ export default async function EditCyclePage({ params }: { params: Params }) {
   const confirmations = await cycleConfirmations(db, cycle.id);
 
   const current = cycle.revisions[cycle.revisions.length - 1];
+  if (current.pausedOn || current.endedOn) redirect(`/app/cycles/${cycle.id}`);
   const now = new Date();
   // Recorded doses and skips: never replaced, and they count as started.
   const { initial, savedMixes, effective, startLocked } = builderForEdit(cycle, confirmations, mixtures, now, person.preferences.defaultSyringe);

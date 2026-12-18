@@ -1,20 +1,11 @@
-// V3 R7 Supplies · Vials (design v3) on a laptop and a phone, light and
-// dark, against the real local Supabase. Laptop: turn tracking on, add a
-// vial on a saved mixture, confirm the dose on Today (its answer is lost
-// once, so the tap is retried with the same request) and the estimate drops
-// exactly once; the vial is then Low (less than the next planned dose,
-// Marco's rule), on its row, in its sheet and as the sidebar's Supplies
-// "low" counter; Correct remaining sets what's left (a correction in its
-// history, the Low tag and the counter go); Mark finished moves it to
-// Finished with its history. Phone: unopened vials grouped by peptide and
-// strength, one added with the round + and no label (its first answer lost:
-// the retry reports the "Vial N" the database stored, and adds nothing more),
-// and tracking off hides the list.
-// Cycles use a fixed-offset zone where it is about 12:00 now (tests/support/noon).
+// Signal vials on phone and desktop widths against local Supabase.
+// Retry a confirmation and an unnamed vial after lost replies. Each must
+// persist exactly once. Check the low-stock note, corrections, finishing,
+// unopened groups and the tracking switch.
 import { expect, test, type Page } from "@playwright/test";
 import { APP_ORIGIN, SERVER_ORIGIN } from "../../playwright.config";
 import { SAVE_FAILED_MESSAGE } from "../../src/lib/app/save";
-import { NO_VIALS, TRACKING_OFF } from "../../src/lib/supplies/rules";
+import { TRACKING_OFF } from "../../src/lib/supplies/rules";
 import { createCycle, interval, plan, tag } from "../support/cycles";
 import { d, NOON } from "../support/noon";
 import { ensureAccount, hydrated, ok, serviceClient, signedInClient, signInAs, uniqueEmail } from "../support/local-supabase";
@@ -24,7 +15,7 @@ const PHONE = { width: 390, height: 844 };
 const LAPTOP = { width: 1280, height: 820 };
 const noSideScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
 const paper = (page: Page) => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-const suppliesLink = (page: Page) => page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /^Supplies/ });
+
 
 /**
  * A researcher with one cycle: A every 2 days at 08:00 from two days ago,
@@ -61,17 +52,17 @@ test.describe("laptop, light", () => {
 
     // Tracking is off at first: the list is hidden.
     await page.goto(`${APP_ORIGIN}/app/supplies`);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Supplies");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Vials");
     await expect(page.getByRole("link", { name: "Vials" }).first()).toHaveAttribute("aria-current", "page");
     await expect(page.getByTestId("supplies-off")).toContainText(TRACKING_OFF);
-    await expect(page.getByTestId("supplies-add-laptop")).toHaveCount(0);
+    await expect(page.getByTestId("supplies-add")).toHaveCount(0);
     await (await hydrated(page.getByTestId("supplies-off").getByRole("button", { name: "Turn on" }))).click();
-    await expect(page.getByTestId("supplies-empty")).toHaveText(NO_VIALS);
-    // The switch lives on Me › Tracking (V4); Supplies links there while tracking is on.
-    await expect(page.getByTestId("tracking-note")).toContainText("Turn it off in Me › Tracking.");
+    await expect(page.getByTestId("supplies-empty")).toHaveText("No vials yet");
+
+    await expect(page.getByRole("switch", { name: "Vial tracking" })).toBeChecked();
 
     // Add a vial on the saved mixture: its strength comes from the mixture.
-    await (await hydrated(page.getByTestId("supplies-add-laptop"))).click();
+    await (await hydrated(page.getByTestId("supplies-add"))).click();
     const add = page.getByRole("dialog", { name: "Add vial" });
     await add.getByLabel("Your label").fill("E2E-1");
     await expect(add.getByLabel("Saved mixture")).toHaveValue(/.+/);
@@ -79,9 +70,11 @@ test.describe("laptop, light", () => {
     await add.getByTestId("add-vial-submit").click();
     await expect(add).toBeHidden();
     await expect(page.getByRole("status").filter({ hasText: "Vial E2E-1 added." })).toBeVisible();
-    await expect(page.getByText("In use · 1")).toBeVisible();
+    await expect(page.getByRole("group", { name: "Vials" }).getByRole("button", { pressed: true })).toHaveCount(1);
     const card = page.getByTestId("vial-card").filter({ hasText: "E2E-1" });
-    await expect(card).toContainText(`${A} · 700 mcg`);
+    await expect(card).toContainText(A);
+    await expect(card.getByTestId("vial-units")).toHaveText("100/100");
+    await expect(page.getByRole("link", { name: "Mixture" })).toHaveAttribute("href", /^\/app\/calculator\?mixture=/);
     await expect(card.locator("[data-slot=meta]")).toHaveText(/^Vial E2E-1 · mixed \w{3} \d{1,2} · 0\.7 mg\/mL$/);
     await expect(card.getByTestId("vial-left")).toHaveText("700 mcg left");
     await expect(card.getByTestId("vial-forecast")).toHaveText(/^1 dose · to /);
@@ -102,7 +95,6 @@ test.describe("laptop, light", () => {
     const hero = page.getByTestId("today-hero");
     await expect(hero.getByTestId("hero-name")).toHaveText(A);
     await expect(page.getByTestId("today-stock")).toHaveCount(0);
-    await expect(suppliesLink(page)).toHaveText("Supplies");
 
     // The first confirmation reaches the server but its answer is lost; the retry sends the same request.
     let lost = 0;
@@ -118,7 +110,7 @@ test.describe("laptop, light", () => {
       }
       await route.fallback();
     });
-    await (await hydrated(hero.getByRole("button", { name: "Taken", exact: true }))).click();
+    await (await hydrated(page.getByRole("button", { name: "Log " + A, exact: true }))).click();
     // A v3 error toast is an alert (it stays until dismissed).
     await expect(page.getByRole("alert").filter({ hasText: SAVE_FAILED_MESSAGE })).toBeVisible();
     expect(lost).toBe(1);
@@ -135,24 +127,21 @@ test.describe("laptop, light", () => {
     // Recorded once already, although the screen didn't hear back.
     expect(await recorded()).toEqual({ doses: 1, deductions: [{ amount_mg: "0.4", remaining_after_mg: "0.3" }] });
 
-    await hero.getByRole("button", { name: "Taken", exact: true }).click();
+    await page.getByRole("button", { name: "Log " + A, exact: true }).click();
     await expect(page.getByRole("status").filter({ hasText: `${A} · 400 mcg logged at ` })).toBeVisible();
     expect(await recorded()).toEqual({ doses: 1, deductions: [{ amount_mg: "0.4", remaining_after_mg: "0.3" }] });
 
     // 0.3 mg left is less than the next planned 0.4 mg (two days after the actual time): noted beside A's next dose,
-    // and the sidebar's Supplies says "low".
-    const next = page.locator('[data-testid="today-row"][data-status="Next"]').filter({ hasText: A });
-    await expect(next.getByTestId("today-stock")).toHaveText("Vial E2E-1 is low · 300 mcg left (estimate)");
-    await expect(suppliesLink(page)).toContainText("low");
+    // the low-stock message leads to the personal vial.
+    await expect(page.getByTestId("today-stock").first()).toHaveText("Vial E2E-1 is low · 300 mcg left (estimate)");
 
     // Supplies: the estimate dropped once, tagged Low.
-    await suppliesLink(page).click();
+    await page.getByTestId("today-stock").first().click();
     await expect(page).toHaveURL(`${APP_ORIGIN}/app/supplies`);
     await expect(card.getByTestId("vial-tag")).toHaveText("Low");
     await expect(card).toHaveAttribute("data-tag", "Low");
     await expect(card.getByTestId("vial-left")).toHaveText("300 mcg left");
     await expect(card.getByTestId("vial-forecast")).toHaveText("Less than the next 400 mcg dose");
-    await expect(suppliesLink(page)).toContainText("low");
     await (await hydrated(card)).click();
     await expect(sheet.getByTestId("vial-remaining")).toHaveText("300 mcg · ≈0.428571 mL");
     await expect(sheet.getByTestId("vial-state")).toHaveText("Low (estimate)");
@@ -176,12 +165,11 @@ test.describe("laptop, light", () => {
     await expect(history.first()).toContainText("Corrected +300 mcg");
     await expect(history.first()).toContainText("600 mcg left");
     await expect(history.first().getByRole("link", { name: "View dose" })).toHaveCount(0);
-    // Behind the sheet: the row's Low tag and the sidebar's counter are gone.
+    // Behind the sheet: the row's Low tag is gone.
     await page.keyboard.press("Escape");
     await expect(sheet).toBeHidden();
     await expect(card.getByTestId("vial-tag")).toHaveCount(0);
     await expect(card.getByTestId("vial-left")).toHaveText("600 mcg left");
-    await expect(suppliesLink(page)).toHaveText("Supplies");
     await card.click();
     await expect(sheet.getByTestId("vial-sheet-left")).toHaveText("600 mcg left");
     const [vial] = await ok(serviceClient().from("personal_vials").select("id").eq("peptide_id", aId).eq("label", "E2E-1"), "vial");
@@ -217,7 +205,7 @@ test.describe("laptop, light", () => {
 test.describe("phone, dark", () => {
   test.use({ viewport: PHONE, colorScheme: "dark" });
 
-  test("unopened vials by peptide and strength, one added with +; tracking off hides the list", async ({ page }) => {
+  test("unopened vials by peptide and strength, one added with Add vial; tracking off hides the list", async ({ page }) => {
     const { email, A, aId, db } = await seed("phone");
     await ok(db.rpc("set_supply_tracking", { p_enabled: true }), "tracking on");
     for (const label of ["U-1", "U-2"]) {
@@ -243,7 +231,7 @@ test.describe("phone, dark", () => {
     await page.keyboard.press("Escape");
     await expect(sheet).toBeHidden();
 
-    // The round + adds another, not mixed yet: peptide and strength.
+    // Add vial adds another, not mixed yet: peptide and strength.
     await page.getByTestId("supplies-add").click();
     const add = page.getByRole("dialog", { name: "Add vial" });
     await add.getByLabel("Saved mixture").selectOption({ label: "Not mixed yet" });
@@ -267,6 +255,9 @@ test.describe("phone, dark", () => {
     await expect(page.getByRole("alert").filter({ hasText: SAVE_FAILED_MESSAGE })).toBeVisible();
     expect(lost).toBe(1);
     await expect(add).toBeVisible();
+    await expect(add.getByTestId("add-vial-submit")).toBeEnabled({ timeout: 30_000 });
+    await expect(add.getByLabel(/^Strength/)).toHaveValue("5");
+    await expect(add.getByLabel("Saved mixture").locator("option:checked")).toHaveText("Not mixed yet");
     await add.getByTestId("add-vial-submit").click();
     await expect(add).toBeHidden();
     await expect(page.getByRole("status").filter({ hasText: /^Vial 3 added\.$/ })).toBeVisible();
@@ -274,6 +265,7 @@ test.describe("phone, dark", () => {
     const vials = await ok(serviceClient().from("personal_vials").select("label").eq("peptide_id", aId).order("label"), "vials");
     expect(vials.map((v) => v.label)).toEqual(["U-1", "U-2", "Vial 3"]);
     await expect(group).toContainText("× 3");
+    await expect(page.getByRole("group", { name: "Vials" }).getByRole("button", { pressed: true })).toHaveAccessibleName(/Vial 3/);
     await expect(page.getByText("Unopened · 3")).toBeVisible();
     // Named once: "Vial 3" beside "Vial U-1" and "Vial U-2", never "Vial Vial 3".
     await group.click();
@@ -285,17 +277,11 @@ test.describe("phone, dark", () => {
     await expect(sheet).toBeHidden();
     expect(await noSideScroll(page)).toBe(true);
 
-    // Tracking off, from Me › Tracking: the list is hidden (nothing deleted), and + goes.
-    await page.getByTestId("tracking-note").getByRole("link", { name: "Me › Tracking" }).click();
-    await expect(page).toHaveURL(`${APP_ORIGIN}/app/me`);
-    await expect(page.getByTestId("me-supplies-value")).toHaveText("On");
-    await (await hydrated(page.getByTestId("me-supplies"))).click();
-    const tracking = page.getByRole("dialog", { name: "Vials and supplies" });
-    await expect(tracking.getByRole("switch", { name: "Track vials" })).toBeChecked();
-    await tracking.getByRole("switch", { name: "Track vials" }).click();
-    await expect(tracking.getByRole("switch", { name: "Track vials" })).not.toBeChecked();
-    await expect(page.getByTestId("me-supplies-value")).toHaveText("Off");
-    await page.goto(`${APP_ORIGIN}/app/supplies`);
+    // The switch is now on this page. Turning it off hides the records without deleting them.
+    const tracking = page.getByRole("switch", { name: "Vial tracking" });
+    await expect(tracking).toBeChecked();
+    await tracking.click();
+    await expect(tracking).not.toBeChecked();
     await expect(page.getByTestId("supplies-off")).toContainText(TRACKING_OFF);
     await expect(group).toHaveCount(0);
     await expect(page.getByTestId("supplies-add")).toHaveCount(0);

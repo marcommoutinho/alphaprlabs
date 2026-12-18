@@ -1,9 +1,8 @@
 import { cva } from "class-variance-authority";
 
 /**
- * Design v3 buttons (§7.1). Signal (`primary`) records something; `ink`
- * navigates or continues; `outline` is the alternative. Sizes: lg 56 (radius
- * 16), md 44 (radius 12), sm 40 (radius 10). Pressed: scale .98 over 120 ms.
+ * Signal buttons (§7.1). Signal (`primary`) records something; `ink`
+ * navigates or continues; `outline` is the alternative. Sizes: lg 56, md 44, sm 40. Pressed: scale .98 over 120 ms.
  * Use `buttonVariants` to style a link as a button. A plain module (not a
  * client one), so server components can style their links with it too.
  */
@@ -28,8 +27,8 @@ export const buttonVariants = cva(
       },
       size: {
         lg: "h-14 rounded-btn px-5 text-base",
-        md: "h-11 rounded-[12px] px-4 text-[15px]",
-        sm: "h-10 rounded-[10px] px-3.5 text-[15px]",
+        md: "h-11 rounded-full px-4 text-[15px]",
+        sm: "h-10 rounded-full px-3.5 text-[15px]",
         /** Round 44 px icon button (close, +); give it an aria-label. */
         icon: "size-11 rounded-full [&_svg:not([class*='size-'])]:size-[18px]",
       },

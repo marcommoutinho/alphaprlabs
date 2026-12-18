@@ -12,13 +12,6 @@ type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
 
 const CUSTOM: CycleForm = { cycleId: null, version: null, templateId: null, name: "", timeZone: "", goal: "", baseline: "", plans: [] };
 
-/** "Recovery stack, GLP-1 starter and 4 more" (R4a's template row). */
-function templatesLine(names: readonly string[]): string | null {
-  if (!names.length) return null;
-  if (names.length <= 2) return names.join(" and ");
-  return `${names.slice(0, 2).join(", ")} and ${names.length - 2} more`;
-}
-
 /**
  * R4a–c New cycle (design v3): custom, or `?template=<id>` to start from a
  * supplied template, prefilled (R10 "Browse templates", the Library's "Use
@@ -38,10 +31,9 @@ export default async function NewCyclePage({ searchParams }: { searchParams: Sea
   const person = await requireResearcher(`/app/cycles/new${query}`);
   const { defaultSyringe } = person.preferences;
   const db = await createClient();
-  const [library, mixtures, templateNames] = await Promise.all([
+  const [library, mixtures] = await Promise.all([
     listCyclePeptides(db),
     listMixtures(db, person.id),
-    db.from("cycle_templates").select("name").not("published_at", "is", null).order("name").limit(50),
   ]);
   let peptides: CyclePeptide[] = library;
   // The server renders before it knows the device's zone: day 1 starts as
@@ -78,7 +70,6 @@ export default async function NewCyclePage({ searchParams }: { searchParams: Sea
       now={now}
       datesZone={DATES_ZONE}
       templateName={templateName}
-      templates={templatesLine((templateNames.data ?? []).map((row) => row.name))}
       savedMixes={savedMixes}
       defaultSyringe={defaultSyringe}
     />

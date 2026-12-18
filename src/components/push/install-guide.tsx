@@ -74,7 +74,11 @@ const openAlpha = (iphone: boolean): Step => ({
  * covers both.
  */
 const SHARE_IOS26: Step = {
-  text: <>Tap <B>Share</B>.</>,
+  text: (
+    <>
+      Tap <B>Share</B>.
+    </>
+  ),
   note: (
     <>
       Don&apos;t see it? Tap <Key glyph="•••" name={THREE_DOTS} /> first (Page Menu on iOS 27), then <B>Share</B>.
@@ -98,8 +102,22 @@ const IPAD_SAFARI_STEPS: Step[] = [
     ),
     sketch: "share-sheet",
   },
-  { text: <>Keep <B>Open as Web App</B> on.</>, sketch: "web-app-switch" },
-  { text: <>Tap <B>Add</B>.</>, sketch: "add-button" },
+  {
+    text: (
+      <>
+        Keep <B>Open as Web App</B> on.
+      </>
+    ),
+    sketch: "web-app-switch",
+  },
+  {
+    text: (
+      <>
+        Tap <B>Add</B>.
+      </>
+    ),
+    sketch: "add-button",
+  },
   openAlpha(true),
 ];
 
@@ -124,9 +142,23 @@ const addToHomeScreen = (lead: string): Step => ({
 function safariSteps(layout: SafariLayout): Step[] {
   if (layout === "classic") {
     return [
-      { text: <>Tap <B>Share</B> in the toolbar.</>, sketch: "safari-toolbar" },
+      {
+        text: (
+          <>
+            Tap <B>Share</B> in the toolbar.
+          </>
+        ),
+        sketch: "safari-toolbar",
+      },
       addToHomeScreen("Scroll down and choose"),
-      { text: <>Tap <B>Add</B>.</>, sketch: "add-button" },
+      {
+        text: (
+          <>
+            Tap <B>Add</B>.
+          </>
+        ),
+        sketch: "add-button",
+      },
       openAlpha(true),
     ];
   }
@@ -134,8 +166,22 @@ function safariSteps(layout: SafariLayout): Step[] {
     return [
       SHARE_IOS26,
       addToHomeScreen("Choose"),
-      { text: <>Keep <B>Open as Web App</B> on.</>, sketch: "web-app-switch" },
-      { text: <>Tap <B>Add</B>.</>, sketch: "add-button" },
+      {
+        text: (
+          <>
+            Keep <B>Open as Web App</B> on.
+          </>
+        ),
+        sketch: "web-app-switch",
+      },
+      {
+        text: (
+          <>
+            Tap <B>Add</B>.
+          </>
+        ),
+        sketch: "add-button",
+      },
       openAlpha(true),
     ];
   }
@@ -143,16 +189,49 @@ function safariSteps(layout: SafariLayout): Step[] {
   return [
     SHARE_IOS26,
     addToHomeScreen("Choose"),
-    { text: <>If <B>Open as Web App</B> is shown, keep it on.</>, sketch: "web-app-switch" },
-    { text: <>Tap <B>Add</B>.</>, sketch: "add-button" },
+    {
+      text: (
+        <>
+          If <B>Open as Web App</B> is shown, keep it on.
+        </>
+      ),
+      sketch: "web-app-switch",
+    },
+    {
+      text: (
+        <>
+          Tap <B>Add</B>.
+        </>
+      ),
+      sketch: "add-button",
+    },
     openAlpha(true),
   ];
 }
 
 const CHROME_IOS_STEPS: Step[] = [
-  { text: <>Tap <B>Share</B> in the address bar (top right).</>, sketch: "chrome-ios-bar" },
+  {
+    text: (
+      <>
+        Tap <B>Share</B> in the address bar (top right).
+      </>
+    ),
+    sketch: "chrome-ios-bar",
+  },
   addToHomeScreen("Choose"),
-  { text: <>Tap <B>Add</B>.</>, note: <>If an <B>Open as Web App</B> switch is shown, keep it on.</>, sketch: "add-button" },
+  {
+    text: (
+      <>
+        Tap <B>Add</B>.
+      </>
+    ),
+    note: (
+      <>
+        If an <B>Open as Web App</B> switch is shown, keep it on.
+      </>
+    ),
+    sketch: "add-button",
+  },
   openAlpha(true),
 ];
 
@@ -160,9 +239,30 @@ const CHROME_ANDROID: Section = {
   key: "chrome",
   title: "In Chrome",
   steps: [
-    { text: <>Tap <Key glyph="⋮" name="More options" /> (top right).</>, sketch: "android-bar" },
-    { text: <>Tap <B>Install app</B> or <B>Add to Home screen</B>.</>, sketch: "android-menu" },
-    { text: <>Tap <B>Install</B>.</>, sketch: "install-dialog" },
+    {
+      text: (
+        <>
+          Tap <Key glyph="⋮" name="More options" /> (top right).
+        </>
+      ),
+      sketch: "android-bar",
+    },
+    {
+      text: (
+        <>
+          Tap <B>Install app</B> or <B>Add to Home screen</B>.
+        </>
+      ),
+      sketch: "android-menu",
+    },
+    {
+      text: (
+        <>
+          Tap <B>Install</B>.
+        </>
+      ),
+      sketch: "install-dialog",
+    },
     openAlpha(false),
   ],
 };
@@ -175,13 +275,28 @@ const SAMSUNG: Section = {
     {
       text: (
         <>
-          Tap the menu (<Key glyph="☰" name="three lines" /> or <Key glyph="⋮" name="three dots" />).
+          Tap the menu (<Key glyph="☰" name="three lines" /> or <Key glyph="⋮" name="three dots" />
+          ).
         </>
       ),
       sketch: "samsung-toolbar",
     },
-    { text: <>Tap <B>Add page to</B>.</>, sketch: "samsung-menu" },
-    { text: <>Choose <B>Home screen</B>.</>, sketch: "samsung-home" },
+    {
+      text: (
+        <>
+          Tap <B>Add page to</B>.
+        </>
+      ),
+      sketch: "samsung-menu",
+    },
+    {
+      text: (
+        <>
+          Choose <B>Home screen</B>.
+        </>
+      ),
+      sketch: "samsung-home",
+    },
     openAlpha(false),
   ],
 };
@@ -203,7 +318,8 @@ export function installTitle(device: InstallDevice, joining = false): string {
 }
 
 export function installLead(device: InstallDevice): string {
-  if (device.platform === "ios") return `It opens full screen like any app, and it's the only way ${device.tablet ? "iPad" : "iPhone"} allows dose reminders.`;
+  if (device.platform === "ios")
+    return `It opens full screen like any app, and it's the only way ${device.tablet ? "iPad" : "iPhone"} allows dose reminders.`;
   if (device.platform === "android") return "It opens full screen like any app, and faster.";
   return "Alpha is made for your phone. Scan the code with your phone's camera, then add it to your Home Screen.";
 }
@@ -251,7 +367,7 @@ function CopyLink({ link }: { link: string }) {
           value={link}
           aria-label="Link to Alpha"
           onFocus={(event) => event.currentTarget.select()}
-          className="h-11 min-w-0 flex-1 truncate rounded-[12px] bg-sunken px-3 font-mono text-base text-ink-2 outline-none focus:shadow-[inset_0_0_0_2px_var(--ink)] laptop:text-[13px]"
+          className="h-11 min-w-0 flex-1 truncate rounded-[12px] bg-sunken px-3 font-mono text-base text-ink-2 outline-none focus:shadow-[inset_0_0_0_2px_var(--ink)]"
           data-testid="install-link"
         />
         <Button variant="outline" size="md" onClick={copy} data-testid="install-copy">
@@ -260,7 +376,11 @@ function CopyLink({ link }: { link: string }) {
         </Button>
       </div>
       <p role="status" className={cn("mt-1.5 text-[13px] text-ink-2", copied === null && "sr-only")}>
-        {copied === true ? "Link copied. Paste it into the browser's address bar." : copied === false ? "Couldn't copy. Press and hold the link to copy it." : ""}
+        {copied === true
+          ? "Link copied. Paste it into the browser's address bar."
+          : copied === false
+            ? "Couldn't copy. Press and hold the link to copy it."
+            : ""}
       </p>
     </div>
   );
@@ -274,18 +394,20 @@ function OpenElsewhere({ target, first, link }: { target: "Safari" | "Chrome"; f
   const how =
     target === "Safari" ? (
       <>
-        Look for <B>Open in Safari</B> in this app&apos;s menu (often <Key glyph="•••" name={THREE_DOTS} /> or <B>Share</B>), or copy the link and paste it into Safari.
+        Look for <B>Open in Safari</B> in this app&apos;s menu (often <Key glyph="•••" name={THREE_DOTS} /> or <B>Share</B>), or copy the link and
+        paste it into Safari.
       </>
     ) : (
       <>
-        Tap <Key glyph="⋮" name="More options" /> and choose <B>Open in Chrome</B> (or <B>Open in browser</B>), or copy the link and paste it into Chrome.
+        Tap <Key glyph="⋮" name="More options" /> and choose <B>Open in Chrome</B> (or <B>Open in browser</B>), or copy the link and paste it into
+        Chrome.
       </>
     );
   return (
     <section
       aria-labelledby={first ? "install-elsewhere-title" : undefined}
       aria-label={first ? undefined : "Don't see Add to Home Screen?"}
-      className={cn("mx-3 laptop:mx-0", first ? "mt-5 rounded-group bg-signal-tint px-4 py-4" : "mt-6 rounded-group border border-line bg-surface px-4 py-4")}
+      className={cn("mx-3", first ? "mt-5 rounded-group bg-signal-tint px-4 py-4" : "mt-6 rounded-group border border-line bg-surface px-4 py-4")}
       data-testid={first ? "install-elsewhere-first" : "install-elsewhere"}
     >
       <h2 id={first ? "install-elsewhere-title" : undefined} className="flex items-center gap-2 text-[16px] font-semibold">
@@ -320,7 +442,7 @@ function QrCode({ text }: { text: string }) {
     return { path: d, size: qr.size };
   }, [text]);
   return (
-    <div data-alpha-theme="light" className="shrink-0 rounded-[16px] border border-line p-3.5">
+    <div className="shrink-0 rounded-[16px] bg-white p-3.5">
       <svg
         viewBox={`0 0 ${size} ${size}`}
         className="block size-[136px]"
@@ -330,7 +452,7 @@ function QrCode({ text }: { text: string }) {
         data-testid="install-qr"
         data-link={text}
       >
-        <path d={path} className="fill-ink" />
+        <path d={path} fill="black" />
       </svg>
     </div>
   );
@@ -338,13 +460,18 @@ function QrCode({ text }: { text: string }) {
 
 function PhoneCode({ link }: { link: string }) {
   return (
-    <section aria-labelledby="install-qr-title" className="mx-3 mt-6 flex flex-col items-center gap-4 rounded-group border border-line bg-surface p-4 text-center laptop:mx-0 laptop:flex-row laptop:items-center laptop:text-left">
+    <section
+      aria-labelledby="install-qr-title"
+      className="mt-6 flex flex-col items-center gap-4 rounded-group border border-line bg-surface p-4 text-center"
+    >
       <QrCode text={link} />
       <div className="min-w-0">
         <h2 id="install-qr-title" className="text-[17px] leading-[22px] font-semibold">
           Scan with your phone&apos;s camera
         </h2>
-        <p className="mt-1 text-[14px] leading-[20px] text-ink-2">It opens Alpha in your phone&apos;s browser. Then follow the steps for your phone below.</p>
+        <p className="mt-1 text-[14px] leading-[20px] text-ink-2">
+          It opens Alpha in your phone&apos;s browser. Then follow the steps for your phone below.
+        </p>
         <p className="mt-2 font-mono text-[12px] break-all text-ink-3">{link}</p>
       </div>
     </section>
@@ -354,23 +481,15 @@ function PhoneCode({ link }: { link: string }) {
 // ── Steps ─────────────────────────────────────────────────────────────────
 function StepList({ steps, label }: { steps: Step[]; label: string }) {
   return (
-    <ol aria-label={label} className="mx-3 divide-y divide-line overflow-hidden rounded-group border border-line bg-surface laptop:mx-0" data-testid="install-steps">
+    <ol aria-label={label} data-testid="install-steps">
       {steps.map((step, index) => (
-        <li key={index} className="flex items-center gap-3 py-3 pr-3 pl-3.5" data-testid="install-step">
-          <span className="grid size-8 shrink-0 place-items-center rounded-full bg-ink font-mono text-[14px] font-semibold text-surface" aria-hidden>
-            {index + 1}
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-[15px] leading-[21px] text-ink" data-testid="install-step-text">
-              {step.text}
-            </span>
-            {step.note ? (
-              <span className="mt-1 block text-[13px] leading-[18px] text-ink-2" data-testid="install-step-note">
-                {step.note}
-              </span>
-            ) : null}
-          </span>
+        <li key={index} className="zstp" data-testid="install-step">
           <InstallSketch kind={step.sketch} />
+          <p>
+            <small aria-hidden>{index + 1}</small>
+            <span data-testid="install-step-text">{step.text}</span>
+            {step.note ? <small data-testid="install-step-note">{step.note}</small> : null}
+          </p>
         </li>
       ))}
     </ol>
@@ -384,12 +503,12 @@ function Panel({ tab, device, link, install, acceptedHere, elsewhereFirst }: Pan
   return (
     <Tabs.Panel value={tab} className="outline-none" data-testid="install-panel" data-tab={tab}>
       {oneTap && acceptedHere ? (
-        <p role="status" className="mx-3 mb-4 flex items-center gap-2 rounded-group bg-done-tint px-4 py-3 text-[15px] font-semibold text-done laptop:mx-0">
+        <p role="status" className="mb-4 flex items-center gap-2 rounded-group bg-done-tint px-4 py-3 text-[15px] font-semibold text-done">
           <Check className="size-[18px] shrink-0" aria-hidden />
           Installed. Open Alpha from your Home Screen.
         </p>
       ) : oneTap && device.canPrompt ? (
-        <div className="mx-3 mb-5 laptop:mx-0">
+        <div className="mb-5">
           <Button variant="primary" size="lg" block onClick={install}>
             Install app
           </Button>
@@ -398,19 +517,23 @@ function Panel({ tab, device, link, install, acceptedHere, elsewhereFirst }: Pan
       ) : null}
       {sections.map((section, index) => (
         <div key={section.key} className={cn(index > 0 && "mt-5")}>
-          {section.title ? <h3 className="mb-2 px-5 text-[13px] font-semibold text-ink-2 laptop:px-0">{section.title}</h3> : null}
-          <StepList steps={section.steps} label={section.title ? `${tabLabel(tab, device)}, ${section.title.toLowerCase()}` : tabLabel(tab, device)} />
+          {section.title ? <h3 className="mb-2 text-[13px] font-semibold text-ink-2">{section.title}</h3> : null}
+          <StepList
+            steps={section.steps}
+            label={section.title ? `${tabLabel(tab, device)}, ${section.title.toLowerCase()}` : tabLabel(tab, device)}
+          />
         </div>
       ))}
-      <p className="mx-5 mt-3.5 flex gap-2.5 text-[14px] leading-[1.45] text-ink-2 laptop:mx-0" data-testid="install-reminders">
+      <p className="mt-3.5 flex gap-2.5 text-[14px] leading-[1.45] text-ink-2" data-testid="install-reminders">
         <Bell className="mt-px size-[18px] shrink-0" aria-hidden />
         {iphone
           ? "Dose reminders only work from the Home Screen app."
           : "Dose reminders work in the browser too. The app just opens full screen, and faster."}
       </p>
       {tab === "ios-chrome" ? (
-        <p className="mx-5 mt-2 text-[13px] leading-[18px] text-ink-3 laptop:mx-0">
-          Firefox and Edge on {device.platform === "ios" && device.tablet ? "iPad" : "iPhone"} work the same way: their <B>Share</B> is in the browser&apos;s menu.
+        <p className="mt-2 text-[13px] leading-[18px] text-ink-3">
+          Firefox and Edge on {device.platform === "ios" && device.tablet ? "iPad" : "iPhone"} work the same way: their <B>Share</B> is in the
+          browser&apos;s menu.
         </p>
       ) : null}
       {elsewhereFirst ? null : <OpenElsewhere target={tab === "ios-safari" ? "Safari" : "Chrome"} first={false} link={link} />}
@@ -451,9 +574,19 @@ export function InstallGuide({
   const phone = onPhone(device);
 
   return (
-    <div className={className} data-testid="install-guide" data-platform={device.platform} data-browser={device.browser} data-layout={device.layout}>
+    <div
+      className={cn("signal-research", className)}
+      data-testid="install-guide"
+      data-platform={device.platform}
+      data-browser={device.browser}
+      data-layout={device.layout}
+    >
       {device.installed ? (
-        <p role="status" className="mx-3 mt-5 flex items-center gap-2 rounded-group bg-done-tint px-4 py-3 text-[15px] font-semibold text-done laptop:mx-0" data-testid="install-installed">
+        <p
+          role="status"
+          className="mt-5 flex items-center gap-2 rounded-group bg-done-tint px-4 py-3 text-[15px] font-semibold text-done"
+          data-testid="install-installed"
+        >
           <Check className="size-[18px] shrink-0" aria-hidden />
           You&apos;re using the app from your Home Screen.
         </p>
@@ -461,17 +594,18 @@ export function InstallGuide({
       {phone ? null : <PhoneCode link={link} />}
       {elsewhereFirst ? <OpenElsewhere target={device.platform === "android" ? "Chrome" : "Safari"} first link={link} /> : null}
       <Tabs.Root value={tab} onValueChange={(value) => setTab(value as GuideTab)} className="mt-6">
-        {phone ? null : <h2 className="mb-2 px-5 text-[13px] font-semibold text-ink-2 laptop:px-0">Steps for your phone</h2>}
-        <Tabs.List aria-label="Your phone and browser" className="mx-3 mb-4 grid grid-cols-3 gap-0.5 rounded-[12px] bg-sunken p-[3px] laptop:mx-0">
+        {phone ? null : <h2 className="mb-2 text-[13px] font-semibold text-ink-2">Steps for your phone</h2>}
+        {marked ? (
+          <div className="kk mb-2 justify-between">
+            <span data-testid="install-this-phone">{thisDevice}</span>
+            {tabLabel(marked, device)}
+          </div>
+        ) : null}
+        <Tabs.List aria-label="Your phone and browser" className="zq mb-3.5">
           {GUIDE_TABS.map((value) => (
             <Tabs.Tab
               key={value}
               value={value}
-              className={cn(
-                "flex min-h-[44px] min-w-0 cursor-pointer flex-col items-center justify-center rounded-[9px] px-1 py-1 text-center text-[14px] leading-[18px] font-medium text-ink-2 select-none",
-                "transition-[background-color,box-shadow,color] duration-150 focus-visible:outline-offset-0",
-                "data-active:bg-surface data-active:font-semibold data-active:text-ink data-active:shadow-seg",
-              )}
               data-testid="install-tab"
               data-tab={value}
               data-this-phone={value === marked || undefined}
@@ -479,11 +613,6 @@ export function InstallGuide({
               aria-label={value === marked ? `${tabLabel(value, device)}, ${thisDevice}` : undefined}
             >
               <span>{tabLabel(value, device)}</span>
-              {value === marked ? (
-                <span className="text-[12px] leading-4 font-semibold text-signal-ink" data-testid="install-this-phone">
-                  {thisDevice}
-                </span>
-              ) : null}
             </Tabs.Tab>
           ))}
         </Tabs.List>

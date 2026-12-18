@@ -17,15 +17,14 @@ const TYPED = new Set(["input-change", "input-paste"]);
 
 const fieldClass = (invalid: boolean) =>
   cn(
-    "flex h-[52px] items-center gap-2 rounded-[14px] border bg-surface pr-1.5 pl-3.5",
+    "flex h-[52px] items-center gap-2 rounded-[16px] border bg-sunken pr-1.5 pl-3.5",
     "focus-within:border-ink focus-within:shadow-[inset_0_0_0_1px_var(--ink)]",
     invalid ? "border-missed shadow-[inset_0_0_0_1px_var(--missed)]" : "border-line",
   );
 const inputClass = "h-full min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-ink-3";
 const popupClass =
   "max-h-[min(320px,var(--available-height))] w-[var(--anchor-width)] overflow-y-auto rounded-[14px] border border-line bg-surface p-1 text-ink shadow-[var(--sheet-shadow)]";
-const itemClass =
-  "flex min-h-11 cursor-pointer flex-col justify-center rounded-[10px] px-3 py-1.5 text-[15px] data-highlighted:bg-sunken";
+const itemClass = "flex min-h-11 cursor-pointer flex-col justify-center rounded-[10px] px-3 py-1.5 text-[15px] data-highlighted:bg-sunken";
 
 /**
  * A4 Buyer: a researcher account (admins are researchers too), searched by
@@ -78,7 +77,11 @@ export function BuyerField({
           autoComplete="off"
           className={inputClass}
         />
-        {selected ? <Tag tone="role" data-testid="buyer-researcher">Researcher</Tag> : null}
+        {selected ? (
+          <Tag tone="role" data-testid="buyer-researcher">
+            Researcher
+          </Tag>
+        ) : null}
         {text ? (
           <button
             type="button"
@@ -93,7 +96,9 @@ export function BuyerField({
       <Combobox.Portal container={container}>
         <Combobox.Positioner className="z-[95] outline-none" sideOffset={6}>
           <Combobox.Popup className={popupClass}>
-            <Combobox.Empty className="px-3 py-2.5 text-[14px] text-ink-3 empty:hidden">{text.trim() ? BUYER_NO_MATCH : null}</Combobox.Empty>
+            <Combobox.Empty className="px-3 py-2.5 text-[14px] text-ink-3 empty:hidden">
+              {text.trim() ? BUYER_NO_MATCH : null}
+            </Combobox.Empty>
             <Combobox.List>
               {(buyer: RecordBuyer) => (
                 <Combobox.Item key={buyer.id} value={buyer} className={itemClass} data-testid="buyer-option">

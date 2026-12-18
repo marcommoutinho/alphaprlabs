@@ -94,6 +94,30 @@ beforeAll(async () => {
 });
 
 describe("skip", () => {
+  it("skips only the reviewed past day, rejects stale entries atomically and undoes the full group", async () => {
+    const rows = await Promise.all([peptideA, peptideB].map(async (peptide) => {
+      const cycleId = await createCycle(db.sam, { timeZone: NOON, plans: [plan(peptide, [interval(d(-2), d(3), "0.4", 1, "08:00")])] });
+      const item = await occurrenceOn(db.sam, cycleId, d(-1));
+      return { cycleId, item, data: { key: item.key, request_key: randomUUID(), scheduled_at: item.scheduledAt, dose_mg: item.doseMg } };
+    }));
+    const args = { p_day: d(-1), p_items: rows.map((r) => r.data) };
+    expect((await db.blair.rpc("skip_reviewed_day", args)).error).toBeTruthy();
+    expect((await db.sam.rpc("skip_reviewed_day", { ...args, p_day: d(-2) })).error).toBeTruthy();
+    const ids = await ok(db.sam.rpc("skip_reviewed_day", args), "day");
+    expect(ids).toHaveLength(2);
+    expect(await ok(db.sam.rpc("skip_reviewed_day", args), "retry")).toEqual(ids);
+    for (const row of rows) expect(await skipRows(row.cycleId)).toMatchObject([{ occurrence_key: row.item.key }]);
+    const undo = { p_ids: ids!, p_keys: [randomUUID(), randomUUID()] };
+    expect((await db.blair.rpc("undo_reviewed_day", undo)).error).toBeTruthy();
+    expect((await db.sam.rpc("undo_reviewed_day", undo)).error).toBeNull();
+    for (const row of rows) expect(await skipRows(row.cycleId)).toHaveLength(0);
+    await confirm(db.sam, confirmArgs(rows[1].item));
+    const stale = { ...args, p_items: args.p_items.map((i) => ({ ...i, request_key: randomUUID() })) };
+    expect((await db.sam.rpc("skip_reviewed_day", stale)).error).toBeTruthy();
+    expect(await skipRows(rows[0].cycleId)).toHaveLength(0);
+    expect(await doseRows(rows[1].cycleId)).toHaveLength(1);
+  });
+
   it("resolves the dose as skipped: not open, not in the badge, never confirmable; replays return it", async () => {
     const cycleId = await createCycle(db.sam, { timeZone: NOON, plans: [plan(peptideA, [interval(d(-2), d(20), "0.4", 2, "08:00")])] });
     const before = await occurrencesOf(db.sam, cycleId);

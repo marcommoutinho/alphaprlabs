@@ -381,7 +381,7 @@ class Context {
         byPlan.set(planId, { cycle, occurrences });
       }
       const latest = cycle.revisions.at(-1)!;
-      if (cycleStatus(latest, this.now) === "Ended") continue;
+      if (latest.pausedOn || cycleStatus(latest, this.now) === "Ended") continue;
       for (const plan of latest.plans) {
         peptideOf.set(plan.planId, plan.peptideId);
         running.push(...(byPlan.get(plan.planId)?.occurrences ?? []));
@@ -470,7 +470,7 @@ class Context {
       occurrence,
       {
         inCurrentRevision: !!latest?.plans.some((plan) => plan.planId === job.plan_id),
-        cycleEnded: !latest || cycleStatus(latest, this.now) === "Ended",
+        cycleEnded: !latest || !!latest.pausedOn || cycleStatus(latest, this.now) === "Ended",
       },
       this.now,
     );

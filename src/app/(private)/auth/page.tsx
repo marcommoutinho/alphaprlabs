@@ -18,7 +18,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Searc
 
   return (
     <AuthFrame>
-      <AuthHeading logo kicker="Alpha Research" title="Sign in" lead="Access is by invitation. Use the email your invitation was sent to." />
+      <AuthHeading logo title="Sign in" lead="Alpha PR Labs Research" />
       {one(params.expired) === "1" ? <AuthNotice>Your session expired. Sign in again to continue.</AuthNotice> : null}
       <SignInForm next={next} />
     </AuthFrame>

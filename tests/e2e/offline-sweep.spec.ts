@@ -12,7 +12,14 @@ import { seedToday } from "../support/today";
 
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
-type Ids = { cycleId: string; peptideId: string; otherId: string; stockItemId: string | null; templateId: string | null; outsideBuyer: string | null };
+type Ids = {
+  cycleId: string;
+  peptideId: string;
+  otherId: string;
+  stockItemId: string | null;
+  templateId: string | null;
+  outsideBuyer: string | null;
+};
 
 const APP_SHELL = '[data-slot="app-shell"]';
 
@@ -24,7 +31,8 @@ const APP_SHELL = '[data-slot="app-shell"]';
 const SCREENS: { path: (ids: Ids) => string | null; scope?: string; signedOut?: boolean; linksOnly?: boolean }[] = [
   { path: () => "/app/today" },
   { path: () => "/app/cycles", linksOnly: true },
-  { path: ({ cycleId }) => `/app/cycles/${cycleId}`, linksOnly: true },
+  { path: ({ cycleId }) => `/app/cycles/${cycleId}` },
+  { path: ({ cycleId }) => `/app/cycles/${cycleId}/history`, linksOnly: true },
   { path: ({ cycleId }) => `/app/cycles/${cycleId}/edit` },
   { path: () => "/app/cycles/new" },
   { path: () => "/app/cycles/templates", linksOnly: true },
@@ -32,10 +40,13 @@ const SCREENS: { path: (ids: Ids) => string | null; scope?: string; signedOut?: 
   { path: () => "/app/progress" },
   { path: () => "/app/library" },
   { path: ({ peptideId }) => `/app/library/peptides/${peptideId}`, linksOnly: true },
+  { path: ({ templateId }) => (templateId ? `/app/library/templates/${templateId}` : null), linksOnly: true },
   { path: () => "/app/supplies" },
   { path: () => "/app/supplements" },
   { path: () => "/app/me" },
-  { path: () => "/app/notifications", linksOnly: true },
+  { path: () => "/app/me/disclaimer", linksOnly: true },
+  { path: () => "/app/install" },
+  { path: () => "/app/notifications" },
   { path: () => "/admin" },
   { path: () => "/admin/business" },
   { path: () => "/admin/inventory" },
@@ -48,6 +59,7 @@ const SCREENS: { path: (ids: Ids) => string | null; scope?: string; signedOut?: 
   { path: ({ outsideBuyer }) => (outsideBuyer ? `/admin/ledger/outside?${new URLSearchParams({ name: outsideBuyer })}` : null) },
   { path: () => "/admin/library", linksOnly: true },
   { path: ({ peptideId }) => `/admin/library/peptides/${peptideId}` },
+  { path: ({ peptideId }) => `/admin/library/peptides/${peptideId}/preview`, linksOnly: true },
   { path: () => "/admin/library/peptides/new" },
   { path: () => "/admin/library/templates", linksOnly: true },
   { path: () => "/admin/library/templates/new" },
@@ -58,14 +70,16 @@ const SCREENS: { path: (ids: Ids) => string | null; scope?: string; signedOut?: 
   { path: () => "/admin/support" },
   { path: ({ otherId }) => `/admin/support/${otherId}`, linksOnly: true },
   // Outside the private shell (no offline bar): the controls wait all the same.
-  { path: () => "/auth/reminders", scope: "body" },
-  { path: () => "/auth", scope: "body", signedOut: true },
-  { path: () => "/auth/recover", scope: "body", signedOut: true },
+  { path: () => "/auth/reminders", scope: "main" },
+  { path: () => "/auth", scope: "main", signedOut: true },
+  { path: () => "/auth/recover", scope: "main", signedOut: true },
 ];
 
 /** Controls a person can press; links are left out (a link tapped offline waits, offline.spec.ts). */
-const ANY_CONTROL = ':is(button, [role="switch"], [role="radio"], [role="checkbox"], [role="menuitem"], [role="option"], input[type="submit"]):visible';
-const CONTROLS = `${ANY_CONTROL}:enabled`;
+const ANY_CONTROL =
+  ':is(button, summary, [role="switch"], [role="radio"], [role="checkbox"], [role="menuitem"], [role="option"], input[type="submit"]):visible';
+// Native disclosures (cycle details) and ARIA controls can be pressed too.
+const CONTROLS = `${ANY_CONTROL}:not(:disabled):not([aria-disabled="true"])`;
 const SHEETS = '[role="dialog"]:visible, [role="menu"]:visible';
 const SHEET_CONTROLS = `:is([role="dialog"], [role="menu"]) ${CONTROLS}`;
 const CLOSING = /^(close|cancel|back|done|not now|keep|dismiss)\b/i;
@@ -79,8 +93,14 @@ async function seed(label: string): Promise<Ids & { email: string }> {
   const db = serviceClient();
   const peptide = await db.from("peptides").select("id").eq("name", seeded.A).single();
   const stockItem = await db.from("business_stock_items").select("id").limit(1).maybeSingle();
-  const template = await db.from("cycle_templates").select("id").limit(1).maybeSingle();
-  const outside = await db.from("business_sales").select("buyer_name").is("buyer_profile_id", null).not("buyer_name", "is", null).limit(1).maybeSingle();
+  const template = await db.from("cycle_templates").select("id").not("published_at", "is", null).limit(1).maybeSingle();
+  const outside = await db
+    .from("business_sales")
+    .select("buyer_name")
+    .is("buyer_profile_id", null)
+    .not("buyer_name", "is", null)
+    .limit(1)
+    .maybeSingle();
   return {
     email: seeded.email,
     cycleId: seeded.cycleId,
@@ -140,14 +160,21 @@ for (const [index, screen] of SCREENS.entries()) {
     const ids = await seed(`sweep-${index}`);
     const path = screen.path(ids);
     test.skip(!path, "No such record in the local database");
-    const url = `${APP_ORIGIN}${path}`;
+    const requested = `${APP_ORIGIN}${path}`;
     if (!screen.signedOut) {
       await signInAs(page, APP_ORIGIN, ids.email);
       await expect(page).toHaveURL(/\/app\/today$/);
     }
-    await openScreen(page, url, scope);
+    await openScreen(page, requested, scope);
+    // Legacy Business addresses land on their current Ledger or People screen.
+    // Compare presses with that destination so a normal redirect isn't a navigation.
+    const url = page.url();
+    if (!screen.signedOut) expect(new URL(url).pathname).not.toBe("/auth");
     // The screen has controls at all (some or all of them wait offline).
-    if (!screen.linksOnly) expect(await page.locator(`${scope} ${ANY_CONTROL}`).count()).toBeGreaterThan(0);
+    if (!screen.linksOnly) {
+      // The three-dot menu is always present. Verify page controls independently.
+      expect(await page.locator(`${scope} ${ANY_CONTROL}:not(.app-tabbar *)`).count()).toBeGreaterThan(0);
+    }
 
     let last = "(before pressing anything)";
     const sent: string[] = [];

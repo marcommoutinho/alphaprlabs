@@ -1,9 +1,5 @@
-// The vial calculator within reach (Marco, 2026-09-29): the Cycles header's
-// Calculator button, Me's "Vial calculator" row and the account menu item
-// (laptop) each open it with a blank form, on a phone and a laptop; Back
-// returns to where it was opened from, or to Cycles when there is nothing
-// to go back to; the tab bar keeps its five tabs, Cycles current on the
-// calculator. Screens for review with SHOTS_DIR.
+// The calculator is reached from Cycles or More › Me on every width.
+// Back returns to the calling page, with Cycles as the new-tab fallback.
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { APP_ORIGIN } from "../../playwright.config";
 import { ensureAccount, hydrated, signInAs, uniqueEmail } from "../support/local-supabase";
@@ -31,7 +27,7 @@ async function signedIn(browser: Browser, label: string, viewport: typeof PHONE)
 /** The calculator, opened with nothing filled in. */
 async function expectBlankCalculator(page: Page) {
   await expect(page).toHaveURL(`${APP_ORIGIN}/app/calculator`);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Calculator");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Vial calculator");
   await expect(page.getByRole("combobox", { name: "Saved mixture" })).toHaveValue("");
   await expect(page.getByRole("alert").filter({ hasText: "Can't calculate yet" })).toContainText(
     "Enter the vial strength in mg.Enter the liquid added in mL.Enter your intended dose in mg.",
@@ -50,19 +46,25 @@ for (const [device, viewport] of [
     // Cycles: the header action beside +.
     await page.goto(`${APP_ORIGIN}/app/cycles`);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Cycles");
-    const button = page.getByRole("link", { name: "Calculator" });
+    const button = page.getByRole("link", { name: "Vial calculator" });
     await expect(button).toHaveAttribute("href", "/app/calculator");
-    await expect(page.getByRole("link", { name: "New cycle" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "New cycle" }).first()).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await shot(page, `cycles-header-${device}`);
     await (await hydrated(button)).click();
     await expectBlankCalculator(page);
-    if (device === "phone") await expect(mainNav(page).getByRole("link")).toHaveText(TABS);
+    await expect(mainNav(page).getByRole("link")).toHaveText(TABS.slice(0, 2));
+    const more = mainNav(page).getByRole("button", { name: "More" });
+    await more.click();
+    await expect(mainNav(page).getByRole("link")).toHaveText(TABS);
+    await more.click();
     await (await hydrated(page.getByTestId("back-link"))).click();
     await expect(page).toHaveURL(`${APP_ORIGIN}/app/cycles`);
 
     // Me: Tools › Vial calculator; Back returns to Me.
-    await page.goto(`${APP_ORIGIN}/app/me`);
+    await more.click();
+    await mainNav(page).getByRole("link", { name: "Me" }).click();
+    await expect(page).toHaveURL(`${APP_ORIGIN}/app/me`);
     const row = page.getByTestId("me-calculator");
     await expect(row).toContainText("Vial calculator");
     await expect(page.getByRole("region", { name: "Tools" })).toContainText("Vial calculator");
@@ -82,16 +84,3 @@ for (const [device, viewport] of [
     await context.close();
   });
 }
-
-test("on a laptop: the account menu's Vial calculator opens it", async ({ browser }) => {
-  const { context, page } = await signedIn(browser, "menu", LAPTOP);
-  const trigger = page.locator('button[aria-haspopup="menu"]');
-  await (await hydrated(trigger)).click();
-  await page.getByRole("menu").getByRole("menuitem", { name: "Vial calculator" }).click();
-  await expectBlankCalculator(page);
-  // Under Cycles: the account button isn't marked as the current section.
-  await expect(trigger).not.toHaveAttribute("data-account-page");
-  await trigger.click();
-  await expect(page.getByRole("menu").getByRole("menuitem", { name: "Vial calculator" })).toHaveAttribute("aria-current", "page");
-  await context.close();
-});

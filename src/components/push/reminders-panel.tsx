@@ -4,13 +4,11 @@ import { useTransition } from "react";
 import Link from "@/components/alpha/link";
 import { useRouter } from "next/navigation";
 import { sendTestNotification } from "@/app/(private)/app/notifications/actions";
-import { Bell, ChevronLeft } from "lucide-react";
+import { ChevronRight, ChevronLeft } from "lucide-react";
 import { Button } from "@/components/alpha/button";
-import { isOnline } from "@/components/alpha/online";
-import { Group } from "@/components/alpha/list";
+import { isOnline, useOnline, OFFLINE_REASON } from "@/components/alpha/online";
 import { useAlphaToast } from "@/components/alpha/toast";
 import { AuthActions } from "@/components/auth/auth-frame";
-import { CYCLES_MAIN } from "@/components/research/cycles/cycles-list";
 import { RESEARCH_HOME } from "@/lib/auth/paths";
 import { INSTALL_GUIDE_PATH } from "@/lib/install/detect";
 import type { HeadsUpMinutes } from "@/lib/preferences/rules";
@@ -36,7 +34,28 @@ const COPY = {
   offFailed: "Could not turn reminders off. Try again.",
 };
 
-type Props = { userId: string; vapidPublicKey: string };
+type Props = { userId: string; vapidPublicKey: string; headsUpMinutes: HeadsUpMinutes };
+
+/** Relative offsets stay accurate across multiple dose times and devices. */
+function ReminderRail({ minutes, on }: { minutes: HeadsUpMinutes; on: boolean }) {
+  const marker = on ? undefined : "of";
+  return (
+    <div className="zr3" data-testid="reminder-timing">
+      {minutes ? (
+        <span className={marker}>
+          <i aria-hidden />−{minutes} min<b>Heads-up</b>
+        </span>
+      ) : null}
+      <span className={on ? "du" : "of"}>
+        <i aria-hidden />0 min<b>Due</b>
+      </span>
+      <span className={marker}>
+        <i aria-hidden />
+        +1 h<b>Follow-up</b>
+      </span>
+    </div>
+  );
+}
 
 /** "Needs install": the one line, and the install guide (/app/install) for the steps. */
 function InstallNote() {
@@ -66,28 +85,34 @@ function StatusGroup({ reminders, labels }: { reminders: Reminders; labels: [str
     [labels[2], STATUS_LABEL[status], statusTone(status)],
   ];
   return (
-    <Group className="mx-3 mt-6 laptop:mx-0">
+    <div className="zl">
       {rows.map(([label, value, tone]) => (
-        <div key={label} className="flex min-h-12 items-center justify-between gap-3 px-4 py-3 text-[15px]" data-testid="reminder-status" data-label={label}>
-          <span className="text-ink-2">{label}</span>
-          <b
-            className={cn("font-semibold", !checking && tone === "good" && "text-done", !checking && tone === "bad" && "text-missed")}
+        <div key={label} className="zr" data-testid="reminder-status" data-label={label}>
+          <span className="nm">
+            <b>{label}</b>
+          </span>
+          <span
+            className={cn(
+              "text-right text-[13px] font-semibold",
+              !checking && tone === "good" && "text-done",
+              !checking && tone === "bad" && "text-missed",
+            )}
             data-testid="reminder-status-value"
           >
             {checking ? "Checking…" : value}
-          </b>
+          </span>
         </div>
       ))}
-    </Group>
+    </div>
   );
 }
 
 /**
- * The push permission prompt (design v3): opened once by itself on the first
+ * The push permission prompt: opened once by itself on the first
  * launch from the Home Screen (PushSync), and whenever asked for. Turning
  * reminders on asks the browser for permission; Not now goes on to Today.
  */
-export function RemindersStep({ userId, vapidPublicKey }: Props) {
+export function RemindersStep({ userId, vapidPublicKey, headsUpMinutes }: Props) {
   const reminders = useReminders(userId, vapidPublicKey);
   const toast = useAlphaToast();
   const router = useRouter();
@@ -107,18 +132,17 @@ export function RemindersStep({ userId, vapidPublicKey }: Props) {
 
   return (
     <>
-      <div className="px-5 pt-9 laptop:px-0">
-        <span className="grid size-14 place-items-center rounded-[16px] bg-signal-tint text-signal-ink" aria-hidden>
-          <Bell className="size-7" />
-        </span>
-        <h1 className="mt-7 text-[34px] leading-[1.1] font-semibold tracking-[-0.03em] text-balance">Reminders on your phone</h1>
-        <p className="mt-2.5 text-[15px] leading-[1.5] text-ink-2">
+      <section className="signal-research pt-9">
+        <h1 className="zh">Dose reminders</h1>
+        <p className="zld">
           A reminder names the peptide, the planned amount and the syringe units. A reminder never marks anything as taken — you confirm that
           yourself.
         </p>
-      </div>
-      <StatusGroup reminders={reminders} labels={["Push supported on this browser", "Installed to home screen", "Notification permission"]} />
-      {note ? <p className="mx-5 mt-3 text-[14px] leading-[20px] text-ink-2 laptop:mx-0">{note}</p> : null}
+        <ReminderRail minutes={headsUpMinutes} on />
+        <h2 className="kk zg">On this phone</h2>
+        <StatusGroup reminders={reminders} labels={["Push supported on this browser", "Installed to home screen", "Notification permission"]} />
+        {note ? <p className="zno">{note}</p> : null}
+      </section>
       <AuthActions className="flex flex-col gap-2.5">
         {!checking && (status === "not-requested" || status === "failed") ? (
           <Button variant="primary" size="lg" block saving={reminders.busy === "on"} savingLabel="Turning on…" needsConnection onClick={turnOn}>
@@ -147,16 +171,11 @@ export function RemindersStep({ userId, vapidPublicKey }: Props) {
 
 /**
  * R8 Tracking › Dose reminders (/app/notifications): reminders on this
- * device, in the v3 style of R8's pages. Turning them on asks the browser
+ * device, in Signal. Turning them on asks the browser
  * for permission; the device facts, and the ways out of a denied or
  * unsupported state, as on the prompt. Per device: a new phone asks again.
  */
-export function RemindersSettings({
-  userId,
-  vapidPublicKey,
-  testEnabled,
-  headsUpMinutes,
-}: Props & { testEnabled: boolean; headsUpMinutes: HeadsUpMinutes }) {
+export function RemindersSettings({ userId, vapidPublicKey, testEnabled, headsUpMinutes }: Props & { testEnabled: boolean }) {
   const reminders = useReminders(userId, vapidPublicKey);
   const toast = useAlphaToast();
   const [testing, startTest] = useTransition();
@@ -188,61 +207,81 @@ export function RemindersSettings({
   const warning = status === "denied" ? COPY.deniedSettings : status === "failed" ? COPY.failedSettings : null;
   const note = status === "unsupported" ? COPY.unsupportedSettings : status === "needs-install" ? <InstallNote /> : null;
 
+  const online = useOnline();
+  const enabled = status === "enabled";
+  const canToggle = !checking && (enabled || status === "not-requested" || status === "failed");
   return (
-    <main className={CYCLES_MAIN}>
-      <nav aria-label="Dose reminders" className="flex h-11 items-center pl-1.5 text-[17px] text-signal-ink laptop:hidden">
-        <Link href="/app/me" className="flex h-11 items-center gap-0.5">
-          <ChevronLeft className="size-[26px]" aria-hidden />
+    <main className="signal-research zs">
+      <nav aria-label="Dose reminders" className="zb">
+        <Link href="/app/me" className="bk">
+          <ChevronLeft size={18} aria-hidden />
           Me
         </Link>
       </nav>
-      <div className="laptop:max-w-[640px]">
-        <header className="px-5 pt-1 laptop:px-0 laptop:pt-0">
-          <Link href="/app/me" className="hidden text-[14px] text-signal-ink laptop:block">
-            ‹ Me
-          </Link>
-          <h1 className="mt-1 text-[34px] leading-[1.1] font-semibold tracking-[-0.03em] text-balance">Reminders on this phone</h1>
-          <p className="mt-2.5 text-[15px] leading-[1.5] text-ink-2">
-            Advance heads-up lets you change or disable the default reminder 15 minutes before each planned dose. Reminders also arrive when it’s due and
-            an hour later if you haven’t logged it, showing the peptide, planned amount and syringe units with a saved mix. Reminders never log doses for
-            you, and each device needs permission, so new phones ask again.
-          </p>
-        </header>
-        <StatusGroup reminders={reminders} labels={["Push supported", "Installed to home screen", "Permission on this device"]} />
-        {warning ? (
-          <p
-            role={status === "failed" ? "alert" : undefined}
-            className="mx-3 mt-3 rounded-[16px] border border-line bg-surface px-4 py-3 text-[14px] leading-[20px] text-missed laptop:mx-0"
-            data-testid="reminders-warning"
+      <header className="zrow">
+        <h1 className="zh">Dose reminders</h1>
+        {canToggle ? (
+          <button
+            type="button"
+            aria-pressed={enabled}
+            aria-label={enabled ? "Turn off reminders" : "Turn on reminders"}
+            className="zt"
+            onClick={enabled ? turnOff : turnOn}
+            disabled={!online || Boolean(reminders.busy)}
+            aria-busy={Boolean(reminders.busy)}
           >
-            {warning}
-          </p>
+            <i />
+          </button>
         ) : null}
-        {note ? <p className="mx-5 mt-3 text-[14px] leading-[20px] text-ink-2 laptop:mx-0">{note}</p> : null}
-        <div className="mx-3 mt-6 flex flex-col gap-2.5 laptop:mx-0 laptop:flex-row laptop:flex-wrap">
-          {!checking && (status === "not-requested" || status === "failed") ? (
-            <Button variant="primary" size="lg" block saving={reminders.busy === "on"} savingLabel="Turning on…" needsConnection onClick={turnOn} className="laptop:w-auto">
-              Turn on reminders
-            </Button>
-          ) : null}
-          {status === "enabled" ? (
-            <Button variant="outline" size="lg" block saving={reminders.busy === "off"} savingLabel="Turning off…" needsConnection onClick={turnOff} className="laptop:w-auto">
-              Turn off reminders
-            </Button>
-          ) : null}
-          {canInstall ? (
-            <Button variant="outline" size="lg" block onClick={reminders.install} className="laptop:w-auto">
-              Install app
-            </Button>
-          ) : null}
-          {testEnabled ? (
-            <Button variant="outline" size="lg" block saving={testing} savingLabel="Sending…" needsConnection onClick={sendTest} className="laptop:w-auto">
-              Send test notification
-            </Button>
-          ) : null}
+      </header>
+      {warning ? (
+        <p role={status === "failed" ? "alert" : undefined} className="zer" data-testid="reminders-warning">
+          {warning}
+        </p>
+      ) : null}
+      {note ? <p className="zno">{note}</p> : null}
+      {!online && canToggle ? <p className="zfn">{OFFLINE_REASON}</p> : null}
+      <ReminderRail minutes={headsUpMinutes} on={enabled} />
+      <HeadsUpSetting minutes={headsUpMinutes} />
+      <h2 className="kk zg">On this phone</h2>
+      <div className="zl">
+        <div className="zr">
+          <span className="nm">
+            <b>Follow-up</b>
+          </span>
+          <span className="v">1 hour after, once</span>
         </div>
-        <HeadsUpSetting minutes={headsUpMinutes} />
+        <div className="zr">
+          <span className="nm">
+            <b>Supplements</b>
+          </span>
+          <span className="v">No heads-up</span>
+        </div>
+        {!reminders.installed ? (
+          <Link href={INSTALL_GUIDE_PATH} className="zr">
+            <span className="nm">
+              <b>Install the app</b>
+            </span>
+            <ChevronRight size={18} aria-hidden />
+          </Link>
+        ) : null}
       </div>
+      <StatusGroup reminders={reminders} labels={["Push supported", "Installed to home screen", "Permission on this device"]} />
+      <p className="zfn" data-testid="reminders-delivery">
+        Advance heads-up lets you change or disable the default reminder 15 minutes before each planned dose. Reminders also arrive when it’s due and
+        an hour later if you haven’t logged it, showing the peptide, planned amount and syringe units with a saved mix. Reminders never log doses for
+        you, and each device needs permission, so new phones ask again.
+      </p>
+      {canInstall ? (
+        <Button variant="outline" className="mt-5" size="lg" block onClick={reminders.install}>
+          Install app
+        </Button>
+      ) : null}
+      {testEnabled ? (
+        <Button variant="outline" className="mt-5" size="lg" block saving={testing} savingLabel="Sending…" needsConnection onClick={sendTest}>
+          Send test notification
+        </Button>
+      ) : null}
     </main>
   );
 }

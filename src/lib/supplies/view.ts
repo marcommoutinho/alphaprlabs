@@ -4,7 +4,7 @@
 // estimate and the low-stock rule.
 import { vialName } from "./name";
 import { massLabel } from "@/lib/alpha/format";
-import { Exact } from "@/lib/calculator/decimal";
+import { Exact, formatRatio } from "@/lib/calculator/decimal";
 import type { CycleRecord } from "@/lib/cycles/rules";
 import { cycleOccurrences } from "@/lib/cycles/schedule";
 import { occurrenceWhen } from "@/lib/cycles/views";
@@ -105,6 +105,9 @@ export type VialCard = {
   forecast: string | null;
   /** The estimate the screen shows, exact (negative when over): "Correct remaining" sends it back as what was seen. */
   remainingMg: string;
+  /** U-100 reading for open, mixed vials only, using the same ratio as the mass estimate. */
+  /** U-100 syringe units at the saved concentration. Null without an active, usable mix. */
+  units: { left: string; total: string } | null;
 };
 
 /** Unopened vials of one peptide and strength (R7 "BPC-157 · 10 mg  × 2"). */
@@ -307,6 +310,10 @@ export function suppliesView(input: SuppliesInput): SuppliesView {
       tag,
       forecast: open ? forecastLine(outlook, estimate.state, mixture !== null) : null,
       remainingMg: estimate.remainingMg,
+      units: open && mixture && estimate.state !== "over" ? {
+        left: formatRatio(new Exact(estimate.remainingMg).times(mixture.setup.liquidMl).times(100), mixture.setup.vialMg),
+        total: formatRatio(new Exact(vial.strengthMg).times(mixture.setup.liquidMl).times(100), mixture.setup.vialMg),
+      } : null,
       used: deductions.length > 0 || vial.mixedAt !== null || vial.mixtureId !== null,
     };
   };

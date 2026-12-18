@@ -15,7 +15,7 @@ export function PeptideSections({
   preview?: boolean;
 }) {
   return (
-    <div className="mx-5 mt-7 flex flex-col gap-6 laptop:mx-0">
+    <div className="signal-research">
       <Section title="Research summary" text={peptide.information} empty={SECTION_EMPTY.summary} testId="peptide-summary" />
       <Section title="Cycling off" text={peptide.cyclingOff} empty={SECTION_EMPTY.cyclingOff} testId="peptide-cycling-off" />
       <Section title="Supporting supplements" text={peptide.supplement} empty={SECTION_EMPTY.supplement} testId="peptide-supplements">
@@ -37,15 +37,23 @@ export function PeptideSections({
   );
 }
 
-function Section({ title, text, empty, testId, children }: { title: string; text: string; empty: string; testId: string; children?: React.ReactNode }) {
+function Section({
+  title,
+  text,
+  empty,
+  testId,
+  children,
+}: {
+  title: string;
+  text: string;
+  empty: string;
+  testId: string;
+  children?: React.ReactNode;
+}) {
   return (
     <section data-testid={testId}>
-      <h2 className="text-[20px] font-semibold tracking-[-0.015em]">{title}</h2>
-      {text ? (
-        <p className="mt-2.5 text-base leading-[24px] break-words whitespace-pre-line text-ink">{text}</p>
-      ) : (
-        <p className="mt-2.5 text-[15px] leading-[22px] text-ink-3">{empty}</p>
-      )}
+      <h2 className="kk zg">{title}</h2>
+      {text ? <p className="zld whitespace-pre-line">{text}</p> : <p className="zfn">{empty}</p>}
       {children}
     </section>
   );

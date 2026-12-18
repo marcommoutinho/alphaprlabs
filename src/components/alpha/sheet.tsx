@@ -6,7 +6,6 @@ import { createContext, useContext, useState } from "react";
 import { cn } from "@/lib/utils";
 import { useAlphaPortal } from "./root";
 import { ToastSlot } from "./toast";
-import { useIsLaptop } from "./use-laptop";
 
 /** Whether the enclosing Sheet is open (its content still shows while it closes). */
 const SheetOpenContext = createContext(true);
@@ -30,7 +29,6 @@ export function Sheet({
   defaultOpen?: boolean;
   children: React.ReactNode;
 }) {
-  const laptop = useIsLaptop();
   // An uncontrolled sheet (a SheetTrigger, defaultOpen) reports its state here.
   const [openedHere, setOpenedHere] = useState(defaultOpen ?? false);
   return (
@@ -41,7 +39,7 @@ export function Sheet({
         setOpenedHere(next);
         onOpenChange?.(next);
       }}
-      swipeDirection={laptop ? "right" : "down"}
+      swipeDirection="down"
     >
       <SheetOpenContext value={open ?? openedHere}>{children}</SheetOpenContext>
     </Drawer.Root>
@@ -130,7 +128,7 @@ export function SheetContent({
                   {context}
                 </div>
               ) : null}
-              <Drawer.Title className="mt-0.5 text-[28px] leading-[1.15] font-semibold tracking-[-0.025em] laptop:text-[24px]">
+              <Drawer.Title className="mt-0.5 text-[22px] leading-[1.1] font-semibold tracking-[-0.02em] wrap-anywhere">
                 {title}
               </Drawer.Title>
             </div>
@@ -153,7 +151,7 @@ export function SheetContent({
           </Drawer.Content>
           <ToastSlot open={open} footer={Boolean(footer) && footerOn === "all"} />
           {footer ? (
-            <div className={cn("flex gap-2 border-t border-line px-4 pt-3 pb-[max(16px,env(safe-area-inset-bottom))] laptop:px-6 laptop:pb-5 [&>*:last-child]:flex-1", footerOn === "laptop" && "hidden laptop:flex")}>
+            <div data-slot="sheet-footer" className={cn("flex gap-2 border-t border-line px-4 pt-3 pb-[max(16px,env(safe-area-inset-bottom))] laptop:px-6 laptop:pb-5 [&>*:last-child]:flex-1", footerOn === "laptop" && "hidden laptop:flex")}>
               {footer}
             </div>
           ) : null}

@@ -1,15 +1,14 @@
 import { Info, TriangleAlert } from "lucide-react";
-import { SyringeRuler } from "@/components/alpha/gauges";
-import { NowBlock, NowHeader, NowReading } from "@/components/alpha/now-block";
-import { type CalculatorResult, type LineSpacing, SYRINGE_LABEL, type SyringeCapacity } from "@/lib/calculator/calculator";
+import { syringeScale } from "@/lib/alpha/syringe-scale";
+import { type CalculatorResult, type LineSpacing, type SyringeCapacity } from "@/lib/calculator/calculator";
 import { cn } from "@/lib/utils";
 
-/** "Can't calculate yet" with every error, in the calculator's order (§7.16's dashed block: nothing to show yet). */
+/** All errors, in the same order as the input fields. */
 export function CalculatorErrors({ errors }: { errors: string[] }) {
   return (
-    <div role="alert" className="rounded-now border-[1.5px] border-dashed border-ink-3 px-5 py-5">
+    <div role="alert" className="zc">
       <div className="text-[17px] leading-[22px] font-semibold">Can&apos;t calculate yet</div>
-      <ul className="mt-2 flex flex-col gap-1 text-[15px] leading-5 text-ink-2">
+      <ul className="zld">
         {errors.map((error) => (
           <li key={error}>{error}</li>
         ))}
@@ -34,45 +33,42 @@ export function CalculatorResultView({
   spacing: LineSpacing;
 }) {
   const flagged = result.flags.length > 0;
+  const scale = syringeScale({ units: result.units, unitsText: result.display.units, capacity: syringe, lineSpacing: spacing });
   return (
     <>
-      <NowBlock data-testid="calculator-result" aria-label="Result">
-        <NowHeader
-          time={`${SYRINGE_LABEL[syringe]} syringe`}
-          context={
-            <>
-              <span data-testid="calc-concentration">{result.display.concentration}</span> mg/mL
-            </>
-          }
-        />
-        <div className="mt-3 text-[14px] text-on-ink-2">Draw to</div>
-        <NowReading
-          className="mt-2"
-          size="l"
-          value={
-            <span data-testid="calc-units" data-flagged={flagged || undefined}>
-              {result.display.units}
-            </span>
-          }
-          unit="units"
-          secondary={
-            <>
-              <span data-testid="calc-volume">{result.display.volume}</span> mL
-            </>
-          }
-          caption="Volume"
-        />
-        <SyringeRuler
-          className="mt-[18px]"
-          units={result.units}
-          unitsText={result.display.units}
-          capacity={syringe}
-          lineSpacing={spacing}
-          onInk
-          notes={false}
-        />
-        <p className="mt-1 font-mono text-[12px] leading-4 text-on-ink-2">{result.summary}</p>
-      </NowBlock>
+      <section aria-label="Result" data-testid="calculator-result" className="zc">
+        <div className="zq2">
+          <strong
+            className="reading"
+            style={{ "--digits": result.display.units.length } as React.CSSProperties}
+            data-testid="calc-units"
+            data-flagged={flagged || undefined}
+          >
+            {result.display.units}
+          </strong>
+          <p>
+            <b>units</b>
+            <span data-testid="calc-volume">{result.display.volume}</span> mL ·{" "}
+            <span data-testid="calc-concentration">{result.display.concentration}</span> mg/mL
+          </p>
+        </div>
+        {scale ? (
+          <div data-slot="syringe-ruler" role="img" aria-label={scale.unitsText + " units on a " + syringe + "-unit syringe"}>
+            <div className={cn("zbr", scale.overCapacity && "ov")} style={{ "--p": scale.fillPercent / 100 } as React.CSSProperties}>
+              {scale.ticks.map((tick) => (
+                <span key={tick.units} style={{ left: tick.percent + "%" }} data-tick={tick.kind} />
+              ))}
+              <i />
+            </div>
+            <div className="zax">
+              <span>0</span>
+              <span>{syringe}-unit syringe</span>
+              <span>{syringe}</span>
+            </div>
+          </div>
+        ) : null}
+        <p className="zfn">{result.summary}</p>
+      </section>
       {result.flags.map((flag) => {
         const over = flag.kind === "over-capacity";
         const Icon = over ? TriangleAlert : Info;
@@ -82,7 +78,7 @@ export function CalculatorResultView({
             role="alert"
             data-flag={flag.kind}
             className={cn(
-              "flex items-start gap-2 rounded-[14px] px-3.5 py-2.5 text-[14px] leading-5",
+              "mt-3 flex items-start gap-2 rounded-[14px] px-3.5 py-2.5 text-[14px] leading-5",
               over ? "bg-missed-tint text-missed" : "border border-line bg-surface text-ink-2",
             )}
           >

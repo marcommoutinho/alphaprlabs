@@ -15,7 +15,7 @@ const PHONE = { width: 390, height: 844 };
 const LAPTOP = { width: 1280, height: 820 };
 const IPHONE_UA =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1";
-const PAPER = { light: "rgb(242, 242, 238)", dark: "rgb(12, 13, 15)" };
+const VOLT = "rgb(7, 9, 7)";
 const background = (page: Page) => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
 const noSideScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
 const shot = async (page: Page, name: string) => {
@@ -69,7 +69,7 @@ test("an invitation on iPhone Safari: R14, R15 stored with its version, R16, the
   await expect(page.getByLabel("Email · from your invitation")).toHaveValue(email);
   await expect(page.getByText(/^Valid until \w{3} \d+ · Already have an account\? Sign in$/)).toBeVisible();
   await expect(page.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/auth");
-  expect(await background(page)).toBe(PAPER.light);
+  expect(await background(page)).toBe(VOLT);
   expect(await noSideScroll(page)).toBe(true);
   // An empty name is refused, and nothing is created.
   await (await hydrated(page.getByLabel("Name"))).fill("");
@@ -132,7 +132,7 @@ test("R14–R16 in dark on a phone and on a laptop (screens)", async ({ browser 
     await acceptAndAgree(page, link, label);
     await expect(page).toHaveURL(`${APP_ORIGIN}/auth/install`);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Put Alpha on your Home Screen");
-    expect(await background(page)).toBe(PAPER[scheme]);
+    expect(await background(page)).toBe(VOLT);
     expect(await noSideScroll(page)).toBe(true);
     await shot(page, `r16-${label}`);
     await context.close();
@@ -156,7 +156,7 @@ test("already on the Home Screen: R16 is skipped, and the push prompt opens once
   await acceptAndAgree(page, link, "standalone");
   // R16 goes on to Today, whose first standalone launch opens the prompt.
   await expect(page).toHaveURL(`${APP_ORIGIN}/auth/reminders`);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Reminders on your phone");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Dose reminders");
   await expect(page.getByRole("button", { name: "Turn on reminders" })).toBeVisible();
   await shot(page, "reminders-prompt-phone");
   await page.getByRole("button", { name: "Not now" }).click();
@@ -182,7 +182,7 @@ for (const [device, viewport] of [
       await page.goto(`${APP_ORIGIN}/auth`);
       await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sign in");
       await expect(page.getByRole("img", { name: "Alpha PR Labs" })).toBeVisible();
-      expect(await background(page)).toBe(PAPER[scheme]);
+      expect(await background(page)).toBe(VOLT);
       expect(await noSideScroll(page)).toBe(true);
       await shot(page, `signin-${device}-${scheme}`);
       await signInAs(page, APP_ORIGIN, email, "not-the-password");

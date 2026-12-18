@@ -5,8 +5,6 @@ import { useRouter } from "next/navigation";
 import { isOnline } from "@/components/alpha/online";
 import { Button } from "@/components/alpha/button";
 import { buttonVariants } from "@/components/alpha/button-variants";
-import { Field, TextInput } from "@/components/alpha/field";
-import { NowBlock } from "@/components/alpha/now-block";
 import { Segmented } from "@/components/alpha/segmented";
 import { Sheet, SheetClose, SheetContent } from "@/components/alpha/sheet";
 import { useAlphaToast } from "@/components/alpha/toast";
@@ -42,7 +40,7 @@ import type { UsdRatePreview } from "@/lib/records/rate";
 import type { PurchaseFormData } from "@/lib/records/service";
 import { cn } from "@/lib/utils";
 import { SupplierField } from "./combos";
-import { cardClass, DateButton, MoneyCard, NowLines, PartNote, PickerRow, RecordLoadError, RecordSkeleton, useJson } from "./parts";
+import { DateButton, MoneyCard, NowLines, PartNote, PickerRow, RecordLoadError, RecordSkeleton, useJson } from "./parts";
 import { RecordFooter } from "./sale-sheet";
 
 type Opening = { itemId: string | null; token: number };
@@ -72,9 +70,12 @@ function PurchaseContent({ opening, onDone }: { opening: Opening; onDone: (token
   const data = form?.status === "ready" ? form.data : null;
   return (
     <SheetContent
+      className="biz"
       title="Record purchase"
       size="screen"
-      footer={data ? undefined : <SheetClose className={cn(buttonVariants({ variant: "outline", size: "lg" }), "laptop:h-12")}>Cancel</SheetClose>}
+      footer={
+        data ? undefined : <SheetClose className={cn(buttonVariants({ variant: "outline", size: "lg" }), "laptop:h-12")}>Cancel</SheetClose>
+      }
       footerOn="laptop"
     >
       {!form || form.status === "loading" ? (
@@ -127,8 +128,16 @@ function PurchaseEntry({
   const item = data.items.find((entry) => entry.id === itemId) ?? null;
   const usd = currency === "USD";
   const [rateLoad, retryRate] = useJson<UsdRatePreview>(usd && receivedOn ? `/admin/records/rate?date=${receivedOn}` : null);
-  const fx = rateLoad?.status === "ready" && rateLoad.data.rate && rateLoad.data.rateDate ? { rate: rateLoad.data.rate, rateDate: rateLoad.data.rateDate } : null;
-  const rateError = rateLoad?.status === "error" ? { error: "Couldn't get the Bank of Canada rate. Try again in a moment.", retry: true } : rateLoad?.status === "ready" && rateLoad.data.error ? rateLoad.data : null;
+  const fx =
+    rateLoad?.status === "ready" && rateLoad.data.rate && rateLoad.data.rateDate
+      ? { rate: rateLoad.data.rate, rateDate: rateLoad.data.rateDate }
+      : null;
+  const rateError =
+    rateLoad?.status === "error"
+      ? { error: "Couldn't get the Bank of Canada rate. Try again in a moment.", retry: true }
+      : rateLoad?.status === "ready" && rateLoad.data.error
+        ? rateLoad.data
+        : null;
   const quantity = vialsOf(vials);
   const now = purchaseNow({ quantity, currency, cost, rate: fx?.rate ?? null, onHand: isNew ? 0 : (item?.onHand ?? 0) });
   const { left, short, collected } = purchaseReserve(data, now.total);
@@ -214,7 +223,7 @@ function PurchaseEntry({
   return (
     <form
       noValidate
-      className="flex flex-1 flex-col gap-2.5"
+      className="flex flex-1 flex-col"
       data-testid="purchase-form"
       onSubmit={(event) => {
         event.preventDefault();
@@ -232,7 +241,7 @@ function PurchaseEntry({
         invalid={Boolean(problems.item)}
       />
       {isNew ? (
-        <div className="grid grid-cols-[minmax(0,1fr)_128px] gap-2.5">
+        <div className="zf2">
           <div>
             <PickerRow
               label="Peptide"
@@ -246,25 +255,28 @@ function PurchaseEntry({
             />
             {problems.peptide ? <PartNote error>{problems.peptide}</PartNote> : null}
           </div>
-          <Field label="Strength" error={problems.strength} className="[&>label]:sr-only">
-            <TextInput
+          <label className="zf">
+            <span>
+              Strength <em>mg</em>
+            </span>
+            <input
+              aria-label="Strength"
+              aria-invalid={!!problems.strength}
               data-testid="purchase-strength"
               inputMode="decimal"
               autoComplete="off"
               placeholder="mg"
               value={strength}
               onChange={(event) => setStrength(event.currentTarget.value)}
-              className="h-16 rounded-[16px] text-[17px] font-semibold"
             />
-          </Field>
+            {problems.strength && <PartNote error>{problems.strength}</PartNote>}
+          </label>
         </div>
       ) : null}
 
-      <div className="grid grid-cols-2 gap-2.5">
-        <div className={cn(cardClass(false, Boolean(problems.vials)), "px-3.5 py-2.5")}>
-          <label htmlFor="purchase-vials-input" className="text-[12px] text-ink-3">
-            Vials received
-          </label>
+      <div className="zf2">
+        <label className="zf">
+          <span>Vials received</span>
           <input
             id="purchase-vials-input"
             data-testid="purchase-vials"
@@ -274,13 +286,19 @@ function PurchaseEntry({
             value={vials}
             aria-invalid={Boolean(problems.vials) || undefined}
             onChange={(event) => setVials(event.currentTarget.value)}
-            className="mt-1 block w-full bg-transparent text-[26px] font-semibold text-ink outline-none placeholder:text-ink-3"
           />
-        </div>
-        <div className={cn(cardClass(), "px-3.5 py-2.5")}>
-          <span className="text-[12px] text-ink-3">Received</span>
-          <div className="mt-[9px] font-mono text-[17px] font-semibold">
-            <DateButton value={receivedOn} max={data.today} onChange={setReceivedOn} label="Date received" testId="purchase-date" />
+        </label>
+        <div>
+          <div className="kk zg">Received</div>
+          <div className="bpk bx">
+            <DateButton
+              value={receivedOn}
+              max={data.today}
+              onChange={setReceivedOn}
+              className="w-full text-base font-semibold"
+              label="Date received"
+              testId="purchase-date"
+            />
           </div>
         </div>
       </div>
@@ -290,7 +308,8 @@ function PurchaseEntry({
         </PartNote>
       ) : null}
 
-      <div className="grid grid-cols-[120px_minmax(0,1fr)] items-stretch gap-2.5 laptop:grid-cols-[110px_minmax(0,1fr)]">
+      <div className="kk zg">Cost per vial</div>
+      <div className="grid grid-cols-[124px_minmax(0,1fr)] gap-2 items-center">
         <Segmented<Currency>
           aria-label="Currency"
           value={currency}
@@ -303,7 +322,7 @@ function PurchaseEntry({
             { value: "CAD", label: "CAD" },
             { value: "USD", label: "USD" },
           ]}
-          className="h-auto auto-rows-fr grid-flow-row rounded-[14px] [&>*]:rounded-[11px]"
+          className="h-11"
         />
         <MoneyCard
           label="Cost per vial"
@@ -321,14 +340,14 @@ function PurchaseEntry({
       ) : null}
 
       {usd ? (
-        <section className={cn(cardClass(), "px-4 py-3")} aria-live="polite" data-testid="rate-card">
-          <div className="flex items-baseline justify-between gap-3">
+        <section className="zc mt-3" aria-live="polite" data-testid="rate-card">
+          <div className="kk">
             <span className="text-[13px] font-medium text-ink-2">Bank of Canada rate</span>
             {fx ? <span className="font-mono text-[12px] text-ink-3">{rateFor(fx.rateDate)}</span> : null}
           </div>
           {fx ? (
             <>
-              <div className="mt-1.5 font-mono text-[18px] font-semibold" data-testid="fx-rate">
+              <div className="mt-2 text-[20px] font-normal tracking-tight" data-testid="fx-rate">
                 {rateLine(fx.rate)}
               </div>
               <div className="mt-1 text-[13px] text-ink-3">{FILLED_AUTOMATICALLY}</div>
@@ -356,7 +375,13 @@ function PurchaseEntry({
       ) : null}
 
       <div>
-        <SupplierField suppliers={data.suppliers.map((entry) => entry.name)} value={supplier} onChange={setSupplier} invalid={Boolean(problems.supplier)} />
+        <div className="kk zg">Supplier</div>
+        <SupplierField
+          suppliers={data.suppliers.map((entry) => entry.name)}
+          value={supplier}
+          onChange={setSupplier}
+          invalid={Boolean(problems.supplier)}
+        />
         {problems.supplier ? (
           <PartNote error testId="purchase-supplier-error">
             {problems.supplier}
@@ -364,26 +389,28 @@ function PurchaseEntry({
         ) : null}
       </div>
 
-      <NowBlock className="rounded-[24px] px-[18px] pt-4 pb-3 laptop:rounded-[24px]" data-testid="purchase-now" aria-live="polite">
-        <div className="text-[13px] text-on-ink-2">Total cost</div>
-        <div className="mt-1.5 flex items-baseline gap-1.5">
-          <span className="text-[40px] leading-none font-semibold tracking-[-0.04em]" data-testid="purchase-total">
-            {now.total !== null ? money(now.total) : "—"}
-          </span>
-          <span className="font-mono text-[14px] text-on-ink-2">CAD</span>
+      <section className="zc bnow" data-testid="purchase-now" aria-live="polite">
+        <div className="kk">Total cost</div>
+        <div className="bbig lf">
+          <strong data-testid="purchase-total">{now.total !== null ? money(now.total) : "—"}</strong>
+          <small>CAD</small>
         </div>
         <NowLines
           lines={[
-            ...(usd ? [{ key: "usd", label: now.usdLine?.label ?? "In USD", amount: now.usdLine?.amount ?? "—", testId: "purchase-usd-line" }] : []),
+            ...(usd
+              ? [{ key: "usd", label: now.usdLine?.label ?? "In USD", amount: now.usdLine?.amount ?? "—", testId: "purchase-usd-line" }]
+              : []),
             { key: "after", label: "Per vial in CAD · stock after", amount: now.perVialAfter ?? "—", testId: "purchase-after" },
             { key: "reserve", label: "Reserve left", amount: money(left), testId: "purchase-reserve" },
-            ...(short.gt(0) ? [
-              { key: "short", label: "Short by", amount: money(short), testId: "purchase-short" },
-              { key: "cash", label: "Cash counter", amount: money(collected), testId: "purchase-cash" },
-            ] : []),
+            ...(short.gt(0)
+              ? [
+                  { key: "short", label: "Short by", amount: money(short), testId: "purchase-short" },
+                  { key: "cash", label: "Cash counter", amount: money(collected), testId: "purchase-cash" },
+                ]
+              : []),
           ]}
         />
-      </NowBlock>
+      </section>
 
       {message ? (
         <p role="alert" className="px-1 text-[14px] font-medium text-missed" data-testid="purchase-message">
@@ -392,7 +419,16 @@ function PurchaseEntry({
       ) : null}
 
       <RecordFooter>
-        <Button needsConnection type="submit" size="lg" className="laptop:h-12" saving={saving} savingLabel="Recording…" disabled={blocked && !saving} data-testid="record-purchase">
+        <Button
+          needsConnection
+          type="submit"
+          size="lg"
+          className="laptop:h-12"
+          saving={saving}
+          savingLabel="Recording…"
+          disabled={blocked && !saving}
+          data-testid="record-purchase"
+        >
           {recordPurchaseLabel(now.total)}
         </Button>
       </RecordFooter>

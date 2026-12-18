@@ -1,9 +1,8 @@
 "use client";
 
 import Image from "next/image";
-import { Check, Shield } from "lucide-react";
+import { Shield } from "lucide-react";
 import { Button } from "@/components/alpha/button";
-import { useOnline } from "@/components/alpha/online";
 import { Sheet, SheetContent } from "@/components/alpha/sheet";
 import {
   R17_ALLOW,
@@ -16,7 +15,6 @@ import {
   STOP_POINTS,
   STOP_TITLE,
 } from "@/lib/support/view";
-import { cn } from "@/lib/utils";
 
 /**
  * R17 Share history with admins: who would see it (Alpha PR Labs admins,
@@ -121,68 +119,6 @@ export function StopSheet({ open, pending, onStop, onClose }: { open: boolean; p
             </li>
           ))}
         </ul>
-      </SheetContent>
-    </Sheet>
-  );
-}
-
-export type Choice<V extends string | number> = { value: V; label: string; note?: string };
-
-/**
- * One preference's choices (R8 Preferences rows): a radio list in a sheet.
- * Picking one saves it at once and closes the sheet; picking the saved one
- * (checked) just closes it.
- */
-export function ChoiceSheet<V extends string | number>({
-  open,
-  title,
-  value,
-  choices,
-  pending,
-  onPick,
-  onClose,
-  testId,
-}: {
-  open: boolean;
-  title: string;
-  /** The saved choice, checked; null when nothing is saved yet. */
-  value: V | null;
-  choices: readonly Choice<V>[];
-  pending: boolean;
-  onPick: (value: V) => void;
-  onClose: () => void;
-  testId: string;
-}) {
-  // A choice is saved with the account: offline it waits for the connection.
-  const online = useOnline();
-  return (
-    <Sheet open={open} onOpenChange={(next) => (next ? null : onClose())}>
-      <SheetContent size="auto" title={title}>
-        <div role="radiogroup" aria-label={title} className="divide-y divide-line overflow-hidden rounded-group border border-line bg-surface" data-testid={testId}>
-          {choices.map((choice) => {
-            const checked = choice.value === value;
-            return (
-              <button
-                key={String(choice.value)}
-                type="button"
-                role="radio"
-                aria-checked={checked}
-                disabled={pending || !online}
-                onClick={() => (checked ? onClose() : onPick(choice.value))}
-                className={cn(
-                  "flex min-h-14 w-full cursor-pointer items-center gap-3 px-4 py-2.5 text-left",
-                  "hover:bg-[color-mix(in_oklab,var(--ink)_3%,transparent)] disabled:cursor-default disabled:opacity-60",
-                )}
-              >
-                <span className="min-w-0 flex-1">
-                  <span className="block text-base font-semibold">{choice.label}</span>
-                  {choice.note ? <span className="mt-0.5 block text-[13px] text-ink-2">{choice.note}</span> : null}
-                </span>
-                {checked ? <Check className="size-5 shrink-0" strokeWidth={2.5} aria-hidden /> : null}
-              </button>
-            );
-          })}
-        </div>
       </SheetContent>
     </Sheet>
   );

@@ -199,7 +199,7 @@ describe("service worker (public/sw.js in a sandbox)", () => {
     };
     await wait("install");
     await wait("activate");
-    expect(stored.get("alpha-offline-v1")).toEqual(["/offline.html"]);
+    expect(stored.get("alpha-offline-v2")).toEqual(["/offline.html"]);
     // Only an older offline page goes; nothing else is touched.
     expect(deleted).toEqual(["alpha-offline-v0"]);
 
@@ -223,7 +223,7 @@ describe("service worker (public/sw.js in a sandbox)", () => {
     ] as const)
       expect(await open(url, mode, method), `${url} ${mode} ${method}`).toBe("not handled");
     // Nothing from the network is ever stored.
-    expect(stored.get("alpha-offline-v1")).toEqual(["/offline.html"]);
+    expect(stored.get("alpha-offline-v2")).toEqual(["/offline.html"]);
   });
 });
 

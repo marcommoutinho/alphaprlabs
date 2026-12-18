@@ -15,7 +15,7 @@ import { createClient } from "@/lib/supabase/server";
  * low stock is judged against the next planned dose of the plans using its
  * mixture.
  */
-export default async function SuppliesPage() {
+export default async function SuppliesPage({ searchParams }: { searchParams: Promise<{ vial?: string | string[] }> }) {
   const person = await requireResearcher("/app/supplies");
   const db = await createClient();
   const [tracking, vials, mixtures, library, deductions, records, cycles, skips] = await Promise.all([
@@ -41,5 +41,6 @@ export default async function SuppliesPage() {
     now: new Date(),
   });
 
-  return <VialsScreen view={view} />;
+  const { vial } = await searchParams;
+  return <VialsScreen view={view} initialVial={typeof vial === "string" ? vial : null} />;
 }

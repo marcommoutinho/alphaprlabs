@@ -935,10 +935,13 @@ export type Database = {
           baseline: string
           created_at: string
           current_revision: number
+          ended_on: string | null
           goal: string
+          held_days: number
           id: string
           name: string
           owner_id: string
+          paused_on: string | null
           template_guidance: string
           template_id: string | null
           template_name: string
@@ -950,10 +953,13 @@ export type Database = {
           baseline?: string
           created_at?: string
           current_revision?: number
+          ended_on?: string | null
           goal: string
+          held_days?: number
           id?: string
           name: string
           owner_id: string
+          paused_on?: string | null
           template_guidance?: string
           template_id?: string | null
           template_name?: string
@@ -965,10 +971,13 @@ export type Database = {
           baseline?: string
           created_at?: string
           current_revision?: number
+          ended_on?: string | null
           goal?: string
+          held_days?: number
           id?: string
           name?: string
           owner_id?: string
+          paused_on?: string | null
           template_guidance?: string
           template_id?: string | null
           template_name?: string
@@ -2727,6 +2736,16 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      cycle_plan_before_hold: {
+        Args: { p_confirmations?: Json; p_plan_id: string }
+        Returns: Database["public"]["CompositeTypes"]["cycle_occurrence"][]
+        SetofOptions: {
+          from: "*"
+          to: "cycle_occurrence"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
       cycle_plan_occurrences: {
         Args: { p_confirmations?: Json; p_plan_id: string }
         Returns: Database["public"]["CompositeTypes"]["cycle_occurrence"][]
@@ -3028,6 +3047,17 @@ export type Database = {
           name: string
         }[]
       }
+      resume_cycle_plan: {
+        Args: {
+          p_days: number
+          p_pause: string
+          p_plan: string
+          p_source: string
+          p_target: string
+          p_zone: string
+        }
+        Returns: undefined
+      }
       save_account_preferences: {
         Args: {
           p_appearance?: string
@@ -3165,6 +3195,10 @@ export type Database = {
           threshold: number
         }[]
       }
+      set_cycle_state: {
+        Args: { p_action: string; p_cycle_id: string; p_version: number }
+        Returns: number
+      }
       set_supplement_tracking: {
         Args: { p_enabled: boolean }
         Returns: boolean
@@ -3181,6 +3215,10 @@ export type Database = {
           p_seen_scheduled_at: string
         }
         Returns: Json
+      }
+      skip_reviewed_day: {
+        Args: { p_day: string; p_items: Json }
+        Returns: string[]
       }
       start_reminder_send: {
         Args: { p_id: string; p_lease_token: string; p_now?: string }
@@ -3263,6 +3301,10 @@ export type Database = {
       undo_dose: {
         Args: { p_entry_id: string; p_request_key: string }
         Returns: Json
+      }
+      undo_reviewed_day: {
+        Args: { p_ids: string[]; p_keys: string[] }
+        Returns: undefined
       }
       vial_correction_result: {
         Args: { p_id: string; p_replayed: boolean }

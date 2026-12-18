@@ -31,8 +31,7 @@ async function controlled(page: Page) {
 
 test("offline, the bar says so and Taken waits with the reason; back online, the bar goes and Taken works", async ({ context, page }) => {
   const { A } = await signIn(page, "offline-bar");
-  const hero = page.getByTestId("today-hero");
-  const taken = hero.getByRole("button", { name: "Taken", exact: true });
+  const taken = page.locator(".ob-hub");
   const bar = page.getByTestId("offline-bar");
   await hydrated(taken);
   await expect(bar).toHaveCount(0);
@@ -46,8 +45,9 @@ test("offline, the bar says so and Taken waits with the reason; back online, the
   await expect(taken.getByTestId("offline-glyph")).toBeVisible();
   // Docked on the tab bar.
   const barBox = (await bar.boundingBox())!;
-  const tabsBox = (await page.getByRole("navigation", { name: "Main" }).boundingBox())!;
-  expect(Math.round(barBox.y + barBox.height)).toBe(Math.round(tabsBox.y));
+  const tabs = page.getByRole("navigation", { name: "Main" });
+  // The dock slides in on first load. Compare final positions.
+  await expect.poll(async () => Math.round((await tabs.boundingBox())!.y)).toBe(Math.round(barBox.y + barBox.height));
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     await shot(page, `n1-offline-bar-${scheme}`);
@@ -65,7 +65,7 @@ test("offline, the bar says so and Taken waits with the reason; back online, the
 test("offline, the calculator's Save mixture and a saved mixture's Delete wait with the reason, and send nothing", async ({ context, page }) => {
   const { A } = await signIn(page, "offline-calc");
   await page.goto(`${APP_ORIGIN}/app/calculator`);
-  await expect(heading(page)).toHaveText("Calculator");
+  await expect(heading(page)).toHaveText("Vial calculator");
   await (await hydrated(page.getByRole("combobox", { name: "Peptide", exact: true }))).selectOption({ label: A });
   await page.getByLabel("Vial strength (mg per vial)").fill("8");
   await page.getByLabel("Liquid added (mL)").fill("2");
@@ -125,6 +125,7 @@ test("a tab tapped offline is dropped by Back: back online, the page stays where
   await (await hydrated(tab(page, "Cycles"))).tap();
   await expect(page).toHaveURL(`${APP_ORIGIN}/app/cycles`);
   await expect(heading(page)).toHaveText("Cycles");
+  await (await hydrated(page.getByRole("button", {name:"More", exact:true}))).tap();
   await hydrated(tab(page, "Library"));
 
   await context.setOffline(true);
@@ -175,6 +176,7 @@ test("the service worker stores only the offline page, whatever the app opened",
   await signIn(page, "offline-cache");
   await controlled(page);
   for (const label of ["Cycles", "Library", "Today"]) {
+    if (label === "Library") await (await hydrated(page.getByRole("button", {name:"More", exact:true}))).tap();
     await (await hydrated(tab(page, label))).tap();
     // The URL too: the tapped tab's skeleton already shows its heading.
     await expect(page).toHaveURL(`${APP_ORIGIN}/app/${label.toLowerCase()}`);
@@ -187,5 +189,5 @@ test("the service worker stores only the offline page, whatever the app opened",
     for (const name of await caches.keys()) all[name] = (await (await caches.open(name)).keys()).map((request) => new URL(request.url).pathname);
     return all;
   });
-  expect(stored).toEqual({ "alpha-offline-v1": ["/offline.html"] });
+  expect(stored).toEqual({ "alpha-offline-v2": ["/offline.html"] });
 });

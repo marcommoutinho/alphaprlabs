@@ -15,7 +15,7 @@ import { seedPeptide } from "../support/today";
 
 const PHONE = { width: 390, height: 844 };
 const LAPTOP = { width: 1280, height: 820 };
-const PAPER = { light: "rgb(242, 242, 238)", dark: "rgb(12, 13, 15)" };
+const VOLT = "rgb(7, 9, 7)";
 const noSideScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
 const background = (page: Page) => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
 /** Screenshots for review, only when SHOTS_DIR names a folder (tests/support/shots.ts). */
@@ -38,9 +38,11 @@ async function openMe(page: Page, email: string) {
 
 async function choose(page: Page, row: string, sheet: string, choice: RegExp) {
   await (await hydrated(page.getByTestId(row))).click();
-  const dialog = page.getByRole("dialog", { name: sheet });
-  await dialog.getByRole("radio", { name: choice }).click();
-  await expect(dialog).toBeHidden();
+  const option = page.getByRole("group", { name: sheet }).getByRole("button", { name: choice });
+  await (await hydrated(option)).click();
+  await expect(option).toHaveAttribute("aria-pressed", "true");
+  await expect(option).toBeEnabled();
+  await page.goto(`${APP_ORIGIN}/app/me`);
 }
 
 for (const [device, viewport] of [
@@ -57,23 +59,17 @@ for (const [device, viewport] of [
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(me.name);
       await expect(page.getByTestId("me-email")).toHaveText(me.email);
       await expect(page.getByTestId("me-since")).toHaveText(/^Researcher since \w{3} \d{4}$/);
-      await expect(page.getByTestId("support-card")).toHaveAttribute("data-sharing", "false");
-      await expect(page.getByTestId("sharing-history")).toHaveCount(0);
+      await expect(page.getByTestId("me-access")).toContainText("Off");
       await expect(page.getByTestId("me-supplies-value")).toHaveText("Off");
       await expect(page.getByTestId("me-supplements-value")).toHaveText("Off");
       await expect(page.getByTestId("me-reminders-value")).toHaveText("Off");
-      // The defaults: a 100-unit syringe, lb, and the device's own appearance.
+      // The defaults: a 100-unit syringe, lb, and Volt on every device.
       await expect(page.getByTestId("pref-syringe-value")).toHaveText("100-unit");
       await expect(page.getByTestId("pref-weight-value")).toHaveText("lb");
-      await expect(page.getByTestId("pref-appearance-value")).toHaveText("System · this device");
-      await expect(page.getByText("Alpha PR Labs · research use only · v3.0")).toBeVisible();
-      expect(await background(page)).toBe(PAPER[scheme]);
+      await expect(page.getByTestId("pref-appearance-value")).toHaveText("Volt");
+      expect(await background(page)).toBe(VOLT);
       expect(await noSideScroll(page)).toBe(true);
-      if (device === "laptop") {
-        // Two columns: Support access beside Tracking.
-        const [support, tracking] = await Promise.all([page.getByTestId("support-card").boundingBox(), page.getByTestId("me-supplies").boundingBox()]);
-        expect(tracking!.x).toBeGreaterThan(support!.x + support!.width);
-      }
+      await expect(page.getByRole("region", {name:"Tracking"})).toBeVisible();
       await shot(page, `me-${device}-${scheme}`);
 
       // Tracking: vials on from the row's sheet.
@@ -112,19 +108,19 @@ test("preferences persist with the account, follow it to another device, and cha
   await choose(page, "pref-weight", "Weight unit", /^kg/);
   await expect(page.getByTestId("pref-weight-value")).toHaveText("kg");
   // Appearance: this page at once, the account and this device's cookie.
-  await choose(page, "pref-appearance", "Appearance", /^Dark/);
+  await choose(page, "pref-appearance", "Appearance", /^Rose/);
   await expect(page.locator("html")).toHaveClass(/\bdark\b/);
-  expect(await background(page)).toBe(PAPER.dark);
-  expect((await context.cookies(APP_ORIGIN)).find((c) => c.name === "alpha-appearance")?.value).toBe("dark");
+  expect(await background(page)).toBe("rgb(11, 6, 8)");
+  expect((await context.cookies(APP_ORIGIN)).find((c) => c.name === "alpha-appearance")?.value).toBe("rose");
   await shot(page, "me-phone-dark-chosen");
 
   await page.reload();
   await expect(page.getByTestId("pref-syringe-value")).toHaveText("30-unit");
   await expect(page.getByTestId("pref-weight-value")).toHaveText("kg");
-  await expect(page.getByTestId("pref-appearance-value")).toHaveText("Dark");
+  await expect(page.getByTestId("pref-appearance-value")).toHaveText("Rose");
   await expect(page.locator("html")).toHaveClass(/\bdark\b/);
   const stored = await ok(serviceClient().from("account_preferences").select("default_syringe, weight_unit, appearance").eq("owner_id", me.id).single());
-  expect(stored).toEqual({ default_syringe: 30, weight_unit: "kg", appearance: "dark" });
+  expect(stored).toEqual({ default_syringe: 30, weight_unit: "kg", appearance: "rose" });
 
   // Another device (no cookie, a light OS): the account's choice from the first paint once signed in.
   const other = await browser.newContext({ viewport: LAPTOP, colorScheme: "light" });
@@ -132,13 +128,13 @@ test("preferences persist with the account, follow it to another device, and cha
   await signInAs(laptop, APP_ORIGIN, me.email);
   await expect(laptop).toHaveURL(`${APP_ORIGIN}/app/today`);
   await expect(laptop.locator("html")).toHaveClass(/\bdark\b/);
-  await expect.poll(async () => (await other.cookies(APP_ORIGIN)).find((c) => c.name === "alpha-appearance")?.value).toBe("dark");
+  await expect.poll(async () => (await other.cookies(APP_ORIGIN)).find((c) => c.name === "alpha-appearance")?.value).toBe("rose");
   await other.close();
 
   // The builder: R12's "Add to a cycle" preselects the peptide; a new mix starts on the 30-unit syringe.
   await page.goto(`${APP_ORIGIN}/app/cycles/new?peptide=${aId}`);
-  await (await hydrated(page.getByRole("button", { name: /^Continue with 1 peptide/ }))).click();
-  await expect(page.getByRole("radiogroup", { name: "Syringe (units)" }).getByRole("radio", { name: "30" })).toHaveAttribute("aria-checked", "true");
+  await page.locator(".zbp").first().getByText("Vial calculator").click();
+  await expect(page.getByRole("group", { name: "Syringe (units)" }).getByRole("button", { name: "30" })).toHaveAttribute("aria-pressed", "true");
   // The calculator's new setup too.
   await page.goto(`${APP_ORIGIN}/app/calculator`);
   await expect(page.getByRole("button", { name: "0.3 mL 30 u" })).toHaveAttribute("aria-pressed", "true");
@@ -163,11 +159,10 @@ test("preferences persist with the account, follow it to another device, and cha
   // 81.6 kg = 179.897… lb.
   await expect(page.getByTestId("progress-row").first()).toContainText("Weight 179.9 lb");
 
-  // Back to System: no forced class, the OS decides.
   await page.goto(`${APP_ORIGIN}/app/me`);
-  await choose(page, "pref-appearance", "Appearance", /^System/);
-  await expect(page.locator("html")).not.toHaveClass(/\b(light|dark)\b/);
-  expect(await background(page)).toBe(PAPER.light);
+  await choose(page, "pref-appearance", "Appearance", /^Volt/);
+  await expect(page.locator("html")).toHaveAttribute("data-signal", "volt");
+  expect(await background(page)).toBe(VOLT);
   await context.close();
 });
 
@@ -180,11 +175,9 @@ test("with no preference saved, a new account enters and sees its weight in lb (
   // Me: lb, offered first and checked; kg is the other choice.
   await expect(page.getByTestId("pref-weight-value")).toHaveText("lb");
   await (await hydrated(page.getByTestId("pref-weight"))).click();
-  const units = page.getByRole("dialog", { name: "Weight unit" });
-  await expect(units.getByRole("radio")).toHaveText([/^lb/, /^kg/]);
-  await expect(units.getByRole("radio", { name: /^lb/ })).toHaveAttribute("aria-checked", "true");
-  await page.keyboard.press("Escape");
-  await expect(units).toBeHidden();
+  const units = page.getByRole("group", { name: "Weight unit" });
+  await expect(units.getByRole("button")).toHaveText(["lb", "kg"]);
+  await expect(units.getByRole("button", { name: "lb" })).toHaveAttribute("aria-pressed", "true");
 
   // The check-in: the weight is entered in lb and stored with it.
   await page.goto(`${APP_ORIGIN}/app/progress`);
@@ -218,45 +211,15 @@ test("with no preference saved, a new account enters and sees its weight in lb (
   await context.close();
 });
 
-test("choosing the appearance this device already shows still saves it to the account", async ({ browser }) => {
-  const me = await account("appearance-same");
-  // This device chose Dark on its own (its cookie); the account has no choice yet.
-  const context = await browser.newContext({ viewport: PHONE, colorScheme: "light" });
-  await context.addCookies([{ name: "alpha-appearance", value: "dark", url: APP_ORIGIN }]);
-  const page = await context.newPage();
-  const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
+test("legacy cookie cannot override a new account and a deliberate Volt selection is stored", async ({ page, context }) => {
+  const me = await account("explicit");
+  await context.addCookies([{name:"alpha-appearance", value:"sand", url:APP_ORIGIN}]);
   await openMe(page, me.email);
-  await expect(page.locator("html")).toHaveClass(/\bdark\b/);
-  await expect(page.getByTestId("pref-appearance-value")).toHaveText("Dark · this device");
-  await (await hydrated(page.getByTestId("pref-appearance"))).click();
-  const dialog = page.getByRole("dialog", { name: "Appearance" });
-  // Nothing is checked: the account holds no choice.
-  await expect(dialog.getByRole("radio", { checked: true })).toHaveCount(0);
-  await dialog.getByRole("radio", { name: /^Dark/ }).click();
-  await expect(dialog).toBeHidden();
-  await expect(page.getByTestId("pref-appearance-value")).toHaveText("Dark");
-  const { data: stored } = await serviceClient().from("account_preferences").select("appearance").eq("owner_id", me.id).single();
-  expect(stored?.appearance).toBe("dark");
-  // Now the account's: checked, and picking it again just closes the sheet.
-  // (The page keeps working after the save's refresh: no React error from the theme-color tags.)
-  await page.getByTestId("pref-appearance").click();
-  await expect(dialog.getByRole("radio", { name: /^Dark/ })).toHaveAttribute("aria-checked", "true");
-  await dialog.getByRole("radio", { name: /^Dark/ }).click();
-  await expect(dialog).toBeHidden();
-  await page.getByTestId("pref-weight").click();
-  await expect(page.getByRole("dialog", { name: "Weight unit" })).toBeVisible();
-  expect(errors).toEqual([]);
-  await context.close();
-
-  // Another device with no cookie and a light OS renders the account's Dark.
-  const other = await browser.newContext({ viewport: LAPTOP, colorScheme: "light" });
-  const laptop = await other.newPage();
-  await openMe(laptop, me.email);
-  await expect(laptop.locator("html")).toHaveClass(/\bdark\b/);
-  expect(await background(laptop)).toBe(PAPER.dark);
-  await expect(laptop.getByTestId("pref-appearance-value")).toHaveText("Dark");
-  await other.close();
+  await expect(page.locator("html")).toHaveAttribute("data-signal", "volt");
+  await choose(page, "pref-appearance", "Appearance", /^Volt/);
+  const stored = await ok(serviceClient().from("account_preferences").select("appearance").eq("owner_id", me.id).single());
+  expect(stored).toEqual({ appearance: "volt" });
+  await expect(page.getByTestId("pref-appearance-value")).toHaveText("Volt");
 });
 
 test("the grant history lists each share and stop, newest first, on a laptop", async ({ page }) => {
@@ -267,6 +230,7 @@ test("the grant history lists each share and stop, newest first, on a laptop", a
   await ok(db.rpc("share_with_team"), "share again");
   await page.setViewportSize(LAPTOP);
   await openMe(page, me.email);
+  await page.getByTestId("me-access").click();
   await expect(page.getByTestId("support-card")).toHaveAttribute("data-sharing", "true");
   await expect(page.getByRole("switch", { name: "Let admins view my history" })).toBeChecked();
   await expect(page.getByTestId("support-since")).toHaveText(/^Shared since /);
@@ -292,6 +256,7 @@ for (const scheme of ["light", "dark"] as const) {
     const page = await context.newPage();
     const me = await account(`r17-${scheme}`);
     await openMe(page, me.email);
+    await page.getByTestId("me-access").click();
     await (await hydrated(page.getByRole("switch", { name: "Let admins view my history" }))).click();
     const sheet = page.getByRole("dialog", { name: "Let admins view your history?" });
     await expect(sheet.getByRole("button", { name: "Allow read-only access" })).toBeVisible();
@@ -314,13 +279,13 @@ for (const [device, viewport, scheme] of [
     await openMe(page, me.email);
     await (await hydrated(page.getByTestId("me-reminders"))).click();
     await expect(page).toHaveURL(`${APP_ORIGIN}/app/notifications`);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Reminders on this phone");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Dose reminders");
     await expect(page.getByTestId("reminder-status")).toHaveCount(3);
     await expect(page.locator('[data-testid="reminder-status"][data-label="Push supported"]').getByTestId("reminder-status-value")).not.toHaveText("Checking…");
     // The v3 page: the paper background, no legacy shell, and the way back to Me.
-    expect(await background(page)).toBe(PAPER[scheme]);
+    expect(await background(page)).toBe(VOLT);
     await expect(page.locator("[data-legacy-page]")).toHaveCount(0);
-    const back = device === "phone" ? page.getByRole("navigation", { name: "Dose reminders" }).getByRole("link", { name: "Me" }) : page.getByRole("link", { name: "‹ Me" });
+    const back = page.getByRole("navigation", { name: "Dose reminders" }).getByRole("link", { name: "Me" });
     await expect(back).toBeVisible();
     expect(await noSideScroll(page)).toBe(true);
     await shot(page, `reminders-${device}-${scheme}`);
@@ -341,6 +306,6 @@ test("a cycle's peptide keeps its saved mix syringe in the builder, whatever the
   await openMe(page, me.email);
   await choose(page, "pref-syringe", "Default syringe", /^50-unit/);
   await page.goto(`${APP_ORIGIN}/app/cycles/${cycleId}/edit`);
-  await (await hydrated(page.getByRole("button", { name: /^Continue with 1 peptide/ }))).click();
-  await expect(page.getByRole("radiogroup", { name: "Syringe (units)" }).getByRole("radio", { name: "100" })).toHaveAttribute("aria-checked", "true");
+  await page.locator(".zbp").first().getByText("Vial calculator").click();
+  await expect(page.getByRole("group", { name: "Syringe (units)" }).getByRole("button", { name: "100" })).toHaveAttribute("aria-pressed", "true");
 });

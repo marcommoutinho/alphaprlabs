@@ -42,6 +42,8 @@ export type SuppliesActionResult = {
   tone?: ToastTone;
   /** The write went through: the form closes or resets. */
   saved?: boolean;
+  /** The new vial to select after the strip refreshes. */
+  addedVialId?: string;
 };
 
 async function signedIn() {
@@ -107,7 +109,12 @@ export async function saveVialAction(input: unknown): Promise<SuppliesActionResu
     case "saved":
     case "added":
       revalidateSupplies();
-      return { saved: true, toast: form.id ? savedToast(result.label) : addedToast(result.label), tone: "info" };
+      return {
+        saved: true,
+        toast: form.id ? savedToast(result.label) : addedToast(result.label),
+        tone: "info",
+        ...(result.kind === "added" && { addedVialId: result.id }),
+      };
     case "mixture_has_vial":
       return { error: MIXTURE_HAS_VIAL };
     case "strength":

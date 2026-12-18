@@ -44,6 +44,10 @@ export type CycleRevision = {
   createdAt: string;
   /** In the builder's order. */
   plans: StoredPlan[];
+  /** Lifecycle snapshot on the current revision, in its own local calendar. */
+  pausedOn?: LocalDate;
+  endedOn?: LocalDate;
+  heldDays?: number;
 };
 
 export type CycleRecord = {

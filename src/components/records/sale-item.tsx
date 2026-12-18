@@ -18,8 +18,7 @@ export function saleLineState(draft: SaleDraft, items: RecordItem[], answer: Pre
   const amount = parseCad(draft.price, PRICE_INVALID);
   const quantity = count.ok ? count.value : null;
   const price = amount.ok ? amount.value : null;
-  const url = item && quantity && quantity <= item.onHand
-    ? `/admin/records/sale-preview?item=${item.id}&vials=${quantity}` : null;
+  const url = item && quantity && quantity <= item.onHand ? `/admin/records/sale-preview?item=${item.id}&vials=${quantity}` : null;
   const request = `${round}:${url}`;
   const current = url && answer?.request === request ? answer : null;
   const preview = current?.preview ?? null;
@@ -31,8 +30,19 @@ export function saleLineState(draft: SaleDraft, items: RecordItem[], answer: Pre
     price: amount.ok ? null : amount.error,
   };
   return {
-    draft, item, quantity, price, onHand, short, errors, preview, url, request, round,
-    pending: !!url && !current, failed: !!current && !preview,
+    draft,
+    item,
+    quantity,
+    price,
+    onHand,
+    short,
+    errors,
+    preview,
+    url,
+    request,
+    round,
+    pending: !!url && !current,
+    failed: !!current && !preview,
     now: saleNow({ quantity, price, preview }),
   };
 }
@@ -40,7 +50,13 @@ export function saleLineState(draft: SaleDraft, items: RecordItem[], answer: Pre
 type Line = ReturnType<typeof saleLineState>;
 
 export function SaleItem({
-  line, items, used, showErrors, onEdit, onRemove, onPreview,
+  line,
+  items,
+  used,
+  showErrors,
+  onEdit,
+  onRemove,
+  onPreview,
 }: {
   line: Line;
   items: RecordItem[];
@@ -59,7 +75,11 @@ export function SaleItem({
     picker.current?.closest("fieldset")?.scrollIntoView({ block: "nearest" });
     // Open immediately where the browser permits it. Embedded browsers
     // can require a second tap on the already-focused native select.
-    try { picker.current?.showPicker?.(); } catch { /* user activation required */ }
+    try {
+      picker.current?.showPicker?.();
+    } catch {
+      /* user activation required */
+    }
   }, [key]);
 
   // One preview per line. Editing a price or a different line never
@@ -68,8 +88,7 @@ export function SaleItem({
   const [load] = useJson<SalePreview>(settled === url ? url : null, line.round);
   useEffect(() => {
     if (!load || load.status === "loading") return;
-    const preview = load.status === "ready" && load.data.stockItemId === itemId && load.data.quantity === quantity
-      ? load.data : null;
+    const preview = load.status === "ready" && load.data.stockItemId === itemId && load.data.quantity === quantity ? load.data : null;
     onPreview(key, { request, preview });
   }, [load, itemId, quantity, key, request, onPreview]);
 
@@ -83,15 +102,15 @@ export function SaleItem({
     <fieldset
       data-testid="sale-line"
       aria-label={label}
-      className={cn("min-w-0 scroll-mb-24 rounded-[20px] border bg-surface p-1.5", itemError || vialError || priceError ? "border-missed" : "border-line")}
+      className={cn("zbp min-w-0 scroll-mb-24 border-0", (itemError || vialError || priceError) && "er")}
     >
-      <div className="flex items-center">
-        <div className="relative flex min-h-12 min-w-0 flex-1 items-center gap-2 rounded-xl px-2 py-1 focus-within:ring-2 focus-within:ring-signal">
-          <div className="min-w-0 flex-1">
-            <div className="text-base leading-5 font-semibold [overflow-wrap:anywhere]">{label}</div>
-            {item && <div className="font-mono text-xs text-ink-3">{onHandLabel(onHand)}</div>}
-          </div>
-          <ChevronRight className="size-4 shrink-0" aria-hidden />
+      <div className="flex items-center gap-1">
+        <div className="bpk relative focus-within:ring-2 focus-within:ring-signal" aria-invalid={!!itemError}>
+          <span>
+            <b>{label}</b>
+            {item && <small>{onHandLabel(onHand)}</small>}
+          </span>
+          <ChevronRight className="ic shrink-0" aria-hidden />
           <select
             ref={picker}
             aria-label="Item"
@@ -101,7 +120,9 @@ export function SaleItem({
             onChange={(event) => onEdit({ itemId: event.currentTarget.value })}
             className="absolute inset-0 size-full cursor-pointer appearance-none text-base opacity-0"
           >
-            <option value="" disabled>Choose an item</option>
+            <option value="" disabled>
+              Choose an item
+            </option>
             {items.map((option) => {
               const taken = option.id !== itemId && used.has(option.id);
               return (
@@ -118,37 +139,64 @@ export function SaleItem({
           </button>
         )}
       </div>
-      <div className="grid grid-cols-[minmax(124px,auto)_minmax(0,1fr)] items-center gap-1.5 px-1 pb-1">
-        <div className={cn("flex items-center justify-between rounded-[14px] bg-sunken", vialError && "ring-1 ring-missed")}>
+      <div className="bln">
+        <div className="bstp" aria-invalid={!!vialError}>
           <button type="button" aria-label="Fewer" className={iconButton} disabled={quantity === 1} onClick={() => step(-1)}>
             <Minus className="size-[18px]" aria-hidden />
           </button>
           <input
-            aria-label="Vials" data-testid="sale-vials" inputMode="numeric" autoComplete="off"
-            value={vials} aria-invalid={!!vialError} onChange={(event) => onEdit({ vials: event.target.value })}
+            aria-label="Vials"
+            data-testid="sale-vials"
+            inputMode="numeric"
+            autoComplete="off"
+            value={vials}
+            aria-invalid={!!vialError}
+            onChange={(event) => onEdit({ vials: event.target.value })}
             onFocus={(event) => event.currentTarget.select()}
             className="h-11 min-w-0 bg-transparent text-center text-lg font-semibold"
             style={{ width: `${Math.max(3, Math.min(6, vials.length))}ch` }}
           />
-          <button type="button" aria-label="More" className={iconButton} disabled={quantity === INVENTORY_LIMITS.vials} onClick={() => step(1)}>
+          <button
+            type="button"
+            aria-label="More"
+            className={iconButton}
+            disabled={quantity === INVENTORY_LIMITS.vials}
+            onClick={() => step(1)}
+          >
             <Plus className="size-[18px]" aria-hidden />
           </button>
         </div>
-        <label className={cn("flex h-11 min-w-0 items-center gap-1 rounded-[14px] border px-2.5 focus-within:ring-2 focus-within:ring-signal", priceError ? "border-missed" : "border-line")}>
+        <label className="bpr" aria-invalid={!!priceError}>
           <span aria-hidden>$</span>
           <input
-            aria-label="Price per vial" data-testid="sale-price" inputMode="decimal" autoComplete="off"
-            value={draft.price} aria-invalid={!!priceError} placeholder="0.00" onChange={(event) => onEdit({ price: event.target.value })}
+            aria-label="Price per vial"
+            data-testid="sale-price"
+            inputMode="decimal"
+            autoComplete="off"
+            value={draft.price}
+            aria-invalid={!!priceError}
+            placeholder="0.00"
+            onChange={(event) => onEdit({ price: event.target.value })}
             className="w-0 min-w-0 flex-1 bg-transparent text-lg font-semibold outline-none placeholder:text-ink-3"
           />
-          <span className="font-mono text-xs text-ink-3">CAD</span>
+          <small>CAD</small>
         </label>
       </div>
       {itemError && <PartNote error>{itemError}</PartNote>}
-      {vialError && <PartNote error testId="sale-vials-error">{vialError}</PartNote>}
-      {priceError && <PartNote error testId="sale-price-error">{priceError}</PartNote>}
-      <div className="flex flex-wrap justify-between gap-x-2 px-2 pb-1 text-[13px] text-ink-2">
-        <span>{quantity ?? "—"} × {price === null ? "—" : money(price)}</span>
+      {vialError && (
+        <PartNote error testId="sale-vials-error">
+          {vialError}
+        </PartNote>
+      )}
+      {priceError && (
+        <PartNote error testId="sale-price-error">
+          {priceError}
+        </PartNote>
+      )}
+      <div className="bsb">
+        <span>
+          {quantity ?? "—"} × {price === null ? "—" : money(price)}
+        </span>
         <span data-testid="sale-subtotal">{now.revenue === null ? "—" : money(now.revenue)}</span>
       </div>
     </fieldset>

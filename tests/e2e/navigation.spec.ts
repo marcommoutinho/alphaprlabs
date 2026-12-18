@@ -58,19 +58,21 @@ for (const { device, viewport } of [
       await expect(page).toHaveURL(`${APP_ORIGIN}/app/today`);
       await expect(heading(page)).toHaveText("Today");
 
-      // The tab bar on a phone, the sidebar on a laptop: the one shown ("Today 1": its count of due doses).
+      const more = () => page.getByRole("navigation", {name:"Main"}).getByRole("button",{name:"More"}).click();
       const tab = (label: string) => page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: new RegExp(`^${label}( \\d+)?$`) });
       const detail = `${APP_ORIGIN}/app/cycles/${cycleId}`;
       for (let round = 0; round < 3; round += 1) {
         await follow(page, tab("Cycles"), `${APP_ORIGIN}/app/cycles`, "Cycles");
         await follow(page, page.getByTestId("cycle-card").filter({ hasText: name }), detail, name);
         await follow(page, tab("Today"), `${APP_ORIGIN}/app/today`, "Today");
-        await follow(page, page.getByTestId("today-hero").getByRole("link", { name: "Set one up in the calculator" }), /\/app\/calculator\?plan=/, "Calculator");
+        await follow(page, page.getByTestId("today-hero").getByRole("link", { name: "Vial calculator" }), /\/app\/calculator\?plan=/, "Vial calculator");
+        await more();
         await follow(page, tab("Library"), `${APP_ORIGIN}/app/library`, "Library");
         const peptide = page.getByTestId("library-peptide").first();
         await (await hydrated(peptide)).click();
         await expect(page).toHaveURL(/\/app\/library\/peptides\//);
         await expect(heading(page)).not.toBeEmpty();
+        await more();
         await follow(page, tab("Progress"), `${APP_ORIGIN}/app/progress`, "Progress");
         await follow(page, tab("Cycles"), `${APP_ORIGIN}/app/cycles`, "Cycles");
         await follow(page, page.getByTestId("cycle-card").filter({ hasText: name }), detail, name);
@@ -79,9 +81,8 @@ for (const { device, viewport } of [
         await expect(heading(page)).toHaveText("Cycles");
         await page.goForward();
         await expect(heading(page)).toHaveText(name);
-        // The fifth tab: Me on a phone, Supplies in the sidebar.
-        if (device === "phone") await follow(page, tab("Me"), `${APP_ORIGIN}/app/me`, `Nav ${device}`);
-        else await follow(page, tab("Supplies"), `${APP_ORIGIN}/app/supplies`, "Supplies");
+        await more();
+        await follow(page, tab("Me"), `${APP_ORIGIN}/app/me`, `Nav ${device}`);
         await follow(page, tab("Today"), `${APP_ORIGIN}/app/today`, "Today");
       }
       expect(prefetches).toEqual([]);

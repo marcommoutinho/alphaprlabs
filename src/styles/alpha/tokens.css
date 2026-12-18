@@ -1,77 +1,176 @@
-/*
- * Alpha Research design v3: token values, light and dark
- * (docs/design/research-app-v3/tokens.css, COMPONENTS_AND_THEMING §2–3).
- * Loaded by the private layout only; the Tailwind bindings are in theme.css.
- *
- * Scope: the tokens live on <html> while the private app's root (.alpha, a
- * direct child of <body>) is mounted, so the page background, overscroll and
- * anything portalled to <body> all use them. The public site never renders
- * .alpha, so none of this reaches it.
- *
- * Mode: `.dark` / `.light` on <html> forces one. The server renders that
- * class from the alpha-appearance cookie (src/app/(private)/layout.tsx, the
- * private area's root layout), so a forced mode is right on first paint, and
- * src/components/alpha/appearance.ts changes it in the page. With neither
- * class the mode follows prefers-color-scheme; light is the default. The
- * Tailwind `dark:` variant (src/app/globals.css) follows the same rules.
- * A subtree can also be pinned with data-alpha-theme="light" | "dark" (the
- * component gallery shows both side by side).
- */
+/* Signal dark palettes from the approved Claude prototype. Private layout only. */
+:root[data-signal="halo-blue"] {
+  --bg: #05070b;
+  --surf: #0e1219;
+  --sunk: #182030;
+  --fut: #505d76;
+  --line: #232c3b;
+  --fg: #f3f6fa;
+  --fg2: #b7c0cd;
+  --fg3: #8a95a6;
+  --acc: #6db3ff;
+  --onacc: #031022;
+  --miss: #ff8266;
+  --onmiss: #1c0600;
+  --focus: #6db3ff;
+  --scrim: rgba(0,0,0,.66);
+}
 
-:root:has(> body > .alpha),
-[data-alpha-theme="light"] {
-  color-scheme: light;
+:root[data-signal="ember"] {
+  --bg: #0a0705;
+  --surf: #17110c;
+  --sunk: #261c13;
+  --fut: #6f5f4e;
+  --line: #33271b;
+  --fg: #fbf5ec;
+  --fg2: #d6c8b6;
+  --fg3: #a39582;
+  --acc: #ffb057;
+  --onacc: #2a1400;
+  --miss: #ff6b7d;
+  --onmiss: #26000a;
+  --focus: #ffb057;
+  --scrim: rgba(0,0,0,.66);
+}
 
-  /* Neutrals */
-  --paper: #f2f2ee;
-  --surface: #ffffff;
-  --sunken: #e8e8e3;
-  --line: #dcdcd5;
-  --ink: #0d0e10;
-  --ink-2: #464950;
-  --ink-3: #676b73;
-  --on-ink-2: #9a9ea6;
-  --on-ink-soft: #c9ccd2;
+:root[data-signal="aurora"] {
+  --bg: #040a0a;
+  --surf: #0c1616;
+  --sunk: #152424;
+  --fut: #4d6866;
+  --line: #1f3030;
+  --fg: #effaf7;
+  --fg2: #b9cdc8;
+  --fg3: #86a09a;
+  --acc: #4fe6c1;
+  --onacc: #00201a;
+  --miss: #ff8266;
+  --onmiss: #1c0600;
+  --focus: #4fe6c1;
+  --scrim: rgba(0,0,0,.66);
+}
 
-  /* Brand */
-  --signal: #60a5fa;
-  --on-signal: #0a0b0d;
-  --signal-ink: #1f5fcc;
-  --signal-tint: #e6effd;
+:root[data-signal="orchid"] {
+  --bg: #0a060c;
+  --surf: #171019;
+  --sunk: #261b2a;
+  --fut: #6c5c72;
+  --line: #33263a;
+  --fg: #faf3fb;
+  --fg2: #d4c5d8;
+  --fg3: #a393a8;
+  --acc: #e58bff;
+  --onacc: #2a0638;
+  --miss: #ff8a5c;
+  --onmiss: #220800;
+  --focus: #e58bff;
+  --scrim: rgba(0,0,0,.66);
+}
 
-  /* Semantic */
-  --done: #177a4e;
-  --done-tint: #e7f4ec;
-  --missed: #b93a26;
-  --missed-tint: #fbedea;
-  --low: #8a5a00;
-  --low-tint: #fff4de;
-  --low-fill: #e9a93a;
-  --low-empty: #e3d6bc;
+:root[data-signal="rose"] {
+  --bg: #0b0608;
+  --surf: #180f12;
+  --sunk: #281a1f;
+  --fut: #725c63;
+  --line: #35252b;
+  --fg: #fbf3f5;
+  --fg2: #d8c6cb;
+  --fg3: #a6939a;
+  --acc: #ff86a8;
+  --onacc: #33000f;
+  --miss: #ffc24a;
+  --onmiss: #261600;
+  --focus: #ff86a8;
+  --scrim: rgba(0,0,0,.66);
+}
 
-  /* On the inverted surface (Now block, toast) the semantic colours are the
-     other mode's, so they keep their contrast: the design's toast shows the
-     dark done/missed/signal-ink on the light-mode ink pill. */
-  --on-ink-done: #4cc38a;
-  --on-ink-missed: #ff7a61;
-  --on-ink-signal-ink: #7db6fb;
+:root[data-signal="volt"] {
+  --bg: #070907;
+  --surf: #131610;
+  --sunk: #20251b;
+  --fut: #5d6455;
+  --line: #2b3025;
+  --fg: #f4f7ee;
+  --fg2: #c9cfbe;
+  --fg3: #959c8b;
+  --acc: #c6f24e;
+  --onacc: #131c00;
+  --miss: #ff7468;
+  --onmiss: #220400;
+  --focus: #c6f24e;
+  --scrim: rgba(0,0,0,.66);
+}
 
-  /* Overlay */
-  --scrim: rgba(0, 0, 0, 0.45);
-  --scrim-drawer: rgba(0, 0, 0, 0.28);
-  --sheet-shadow: 0 -8px 40px rgba(0, 0, 0, 0.18);
-  --drawer-shadow: -12px 0 40px rgba(0, 0, 0, 0.18);
-  --seg-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+:root[data-signal="glacier"] {
+  --bg: #04070c;
+  --surf: #0c121b;
+  --sunk: #162030;
+  --fut: #52627a;
+  --line: #202c3d;
+  --fg: #f1f7fb;
+  --fg2: #bccad6;
+  --fg3: #8b9bab;
+  --acc: #8fe6ff;
+  --onacc: #00222e;
+  --miss: #ff8266;
+  --onmiss: #1c0600;
+  --focus: #8fe6ff;
+  --scrim: rgba(0,0,0,.66);
+}
 
-  /* Radius */
+:root[data-signal="sand"] {
+  --bg: #090807;
+  --surf: #151311;
+  --sunk: #23201c;
+  --fut: #6a645a;
+  --line: #302c26;
+  --fg: #f8f5ef;
+  --fg2: #d0cabf;
+  --fg3: #9e978b;
+  --acc: #ecd6a4;
+  --onacc: #261c05;
+  --miss: #ff7a61;
+  --onmiss: #1c0600;
+  --focus: #ecd6a4;
+  --scrim: rgba(0,0,0,.66);
+}
+
+/* Existing fields, portals and charts share the page's Signal palette. */
+:root[data-signal] {
+  color-scheme: dark;
+  --paper: var(--bg);
+  --surface: var(--surf);
+  --sunken: var(--sunk);
+  --ink: var(--fg);
+  --ink-2: var(--fg2);
+  --ink-3: var(--fg3);
+  --on-ink-2: var(--fut);
+  --on-ink-soft: var(--line);
+  --signal: var(--acc);
+  --signal-ink: var(--acc);
+  --signal-tint: color-mix(in srgb, var(--acc) 15%, var(--surf));
+  --on-signal: var(--onacc);
+  --done: var(--acc);
+  --done-tint: var(--signal-tint);
+  --missed: var(--miss);
+  --missed-tint: color-mix(in srgb, var(--miss) 12%, var(--surf));
+  --low: var(--miss);
+  --low-fill: var(--miss);
+  --low-tint: var(--missed-tint);
+  --low-empty: var(--line);
+  --on-ink-done: var(--onacc);
+  --on-ink-missed: var(--onmiss);
+  --on-ink-signal-ink: var(--onacc);
+  --navh: calc(84px + env(safe-area-inset-bottom));
+  --sheet-shadow: 0 -8px 40px rgba(0, 0, 0, .18);
+  --seg-shadow: 0 1px 3px rgba(0, 0, 0, .1);
   --r-tag: 8px;
-  --r-chip: 12px;
-  --r-btn: 16px;
-  --r-group: 20px;
+  --r-chip: 22px;
+  --r-btn: 28px;
+  --r-group: 24px;
   --r-now: 28px;
   --r-sheet: 28px;
 
-  /* shadcn/ui variables, pointed at the v3 tokens inside the private app. */
   --background: var(--paper);
   --foreground: var(--ink);
   --card: var(--surface);
@@ -90,61 +189,6 @@
   --border: var(--line);
   --input: var(--line);
   --ring: var(--signal);
-}
-
-/* Dark: the same tokens, other values. Written out twice (forced and
-   OS-following) because a media query can't share a selector list. */
-:root.dark:has(> body > .alpha),
-[data-alpha-theme="dark"] {
-  color-scheme: dark;
-  --paper: #0c0d0f;
-  --surface: #16181b;
-  --sunken: #1f2226;
-  --line: #2a2d32;
-  --ink: #f3f3f0;
-  --ink-2: #b4b7be;
-  --ink-3: #8c9098;
-  --on-ink-2: #5a5e66;
-  --on-ink-soft: #3a3d42;
-  --signal-ink: #7db6fb;
-  --signal-tint: #13233a;
-  --done: #4cc38a;
-  --done-tint: #12261c;
-  --missed: #ff7a61;
-  --missed-tint: #2a1714;
-  --low: #f0b44c;
-  --low-tint: #2a2110;
-  --low-empty: #4a3f28;
-  --on-ink-done: #177a4e;
-  --on-ink-missed: #b93a26;
-  --on-ink-signal-ink: #1f5fcc;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not(.light, .dark):has(> body > .alpha) {
-    color-scheme: dark;
-    --paper: #0c0d0f;
-    --surface: #16181b;
-    --sunken: #1f2226;
-    --line: #2a2d32;
-    --ink: #f3f3f0;
-    --ink-2: #b4b7be;
-    --ink-3: #8c9098;
-    --on-ink-2: #5a5e66;
-    --on-ink-soft: #3a3d42;
-    --signal-ink: #7db6fb;
-    --signal-tint: #13233a;
-    --done: #4cc38a;
-    --done-tint: #12261c;
-    --missed: #ff7a61;
-    --missed-tint: #2a1714;
-    --low: #f0b44c;
-    --low-tint: #2a2110;
-    --low-empty: #4a3f28;
-    --on-ink-done: #177a4e;
-    --on-ink-missed: #b93a26;
-    --on-ink-signal-ink: #1f5fcc;
-  }
 }
 
 /* ── Base ─────────────────────────────────────────────── */
@@ -172,7 +216,7 @@ body:has(> .alpha) {
 .alpha,
 [data-alpha-theme] {
   color: var(--ink);
-  font-family: var(--font-geist), system-ui, sans-serif;
+  font-family: var(--font-sora), system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -191,6 +235,12 @@ body:has(> .alpha) {
    toolbar collapses and expands during a scroll. */
 .alpha {
   position: relative;
+  width: min(100%, 430px);
+  margin-inline: auto;
+  background: linear-gradient(color-mix(in srgb, var(--acc) 8%, var(--bg)), var(--bg) 34svh);
+  letter-spacing: -.01em;
+  word-spacing: .12em;
+  --font-geist-mono: var(--font-sora), system-ui, sans-serif;
   flex: 1;
   display: flex;
   flex-direction: column;

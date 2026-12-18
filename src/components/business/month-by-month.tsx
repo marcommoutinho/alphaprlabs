@@ -2,61 +2,46 @@
 
 import { useState } from "react";
 import { ArrowDownRight, ArrowUpRight, Minus } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { money } from "@/lib/alpha/format";
+import type { MonthRow, Change } from "@/lib/business/overview";
+import { vialCount } from "@/lib/business/stock";
 
-export type MonthByMonthRow = {
-  month: string;
-  name: string;
-  current: boolean;
-  grossProfit: string;
-  negative: boolean;
-  meta: string;
-  change: { direction: "up" | "down" | "flat"; amount: string };
-  /** "vs Aug 1–24" on the current month (compared on the same days). */
-  vs: string | null;
-};
+export function MonthChange({ change, vs }: { change: Change; vs?: string }) {
+  const Icon = { up: ArrowUpRight, down: ArrowDownRight, flat: Minus }[change.direction];
+  return (
+    <span className="ch">
+      {vs && "vs " + vs + " "}
+      <Icon className="ic s" aria-hidden />
+      <span className="sr-only">{change.direction === "flat" ? "no change" : change.direction} </span>
+      {money(change.amount)}
+    </span>
+  );
+}
 
-const SHOWN = 6;
-const ARROWS = { up: ArrowUpRight, down: ArrowDownRight, flat: Minus } as const;
-
-/** A13 Month by month: newest first, the last 6 months, then "Show all 12 months". */
-export function MonthByMonth({ rows }: { rows: MonthByMonthRow[] }) {
+export function MonthByMonth({ months, vs }: { months: MonthRow[]; vs: string }) {
   const [all, setAll] = useState(false);
-  const shown = all ? rows : rows.slice(0, SHOWN);
   return (
     <>
-      <div className="mx-5 flex flex-col divide-y divide-line" data-testid="month-rows">
-        {shown.map((row) => {
-          const Arrow = ARROWS[row.change.direction];
-          return (
-            <div key={row.month} className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-0.5 py-3" data-testid="month-row">
-              <span className="text-[15px] font-semibold">
-                {row.name} {row.current ? <span className="font-normal text-ink-3">to date</span> : null}
-              </span>
-              <span className={cn("text-right text-[15px] font-semibold", row.negative && "text-missed")}>{row.grossProfit}</span>
-              <span className="font-mono text-[12px] font-medium text-ink-3">{row.meta}</span>
-              <span className="flex items-center justify-end gap-[3px] text-right text-[12px] text-ink-2">
-                {row.vs ? `${row.vs} ` : null}
-                <Arrow className="size-3 shrink-0" aria-hidden />
-                <span className="sr-only">{row.change.direction === "flat" ? "no change" : row.change.direction} </span>
-                {row.change.amount}
-              </span>
+      <div>
+        {[...months]
+          .reverse()
+          .slice(0, all ? months.length : 6)
+          .map((m) => (
+            <div className="bmr" key={m.month} data-testid="month-row">
+              <b>
+                {m.name} {m.current && <i>to date</i>}
+              </b>
+              <b className={Number(m.grossProfit) < 0 ? "r m" : "r"}>{money(m.grossProfit)}</b>
+              <small>
+                {vialCount(m.vials)} · rev {money(m.revenue)} · bought {money(m.purchases)}
+              </small>
+              <MonthChange change={m.change} vs={m.current ? vs : undefined} />
             </div>
-          );
-        })}
+          ))}
       </div>
-      {rows.length > SHOWN ? (
-        <div className="mx-3 mt-1">
-          <button
-            type="button"
-            onClick={() => setAll((open) => !open)}
-            aria-expanded={all}
-            className="h-11 w-full cursor-pointer rounded-[12px] border border-line bg-surface text-[15px] font-semibold"
-          >
-            {all ? "Show the last 6 months" : `Show all ${rows.length} months`}
-          </button>
-        </div>
-      ) : null}
+      <button className="zx q" onClick={() => setAll(!all)} aria-expanded={all}>
+        {all ? "Show the last 6 months" : "Show all 12 months"}
+      </button>
     </>
   );
 }

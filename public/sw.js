@@ -8,7 +8,7 @@
 // page (a navigation to /app, /admin or /auth) finds no network. It never
 // caches or serves any app page, RSC payload, API response or other request:
 // every page and all private data always come from the network.
-const OFFLINE_CACHE = "alpha-offline-v1";
+const OFFLINE_CACHE = "alpha-offline-v2";
 const OFFLINE_PAGE = "/offline.html";
 const APP_PREFIXES = ["/app", "/admin", "/auth"];
 
