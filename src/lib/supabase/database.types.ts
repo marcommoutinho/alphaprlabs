@@ -598,6 +598,7 @@ export type Database = {
           id: string
           owner_id: string
           peptide_id: string
+          planned_vial_mg: number | null
           schedule_version: number
         }
         Insert: {
@@ -606,6 +607,7 @@ export type Database = {
           id?: string
           owner_id: string
           peptide_id: string
+          planned_vial_mg?: number | null
           schedule_version?: number
         }
         Update: {
@@ -614,6 +616,7 @@ export type Database = {
           id?: string
           owner_id?: string
           peptide_id?: string
+          planned_vial_mg?: number | null
           schedule_version?: number
         }
         Relationships: [
@@ -2095,6 +2098,73 @@ export type Database = {
           },
         ]
       }
+      supply_alert_devices: {
+        Row: {
+          auth: string
+          device_id: string
+          endpoint: string
+          id: string
+          lease_token: string | null
+          next_check_at: string
+          owner_id: string
+          p256dh: string
+          sent_keys: string[]
+        }
+        Insert: {
+          auth: string
+          device_id: string
+          endpoint: string
+          id?: string
+          lease_token?: string | null
+          next_check_at?: string
+          owner_id: string
+          p256dh: string
+          sent_keys?: string[]
+        }
+        Update: {
+          auth?: string
+          device_id?: string
+          endpoint?: string
+          id?: string
+          lease_token?: string | null
+          next_check_at?: string
+          owner_id?: string
+          p256dh?: string
+          sent_keys?: string[]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "supply_alert_devices_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      supply_alert_preferences: {
+        Row: {
+          lead_days: number
+          owner_id: string
+        }
+        Insert: {
+          lead_days?: number
+          owner_id: string
+        }
+        Update: {
+          lead_days?: number
+          owner_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "supply_alert_preferences_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       support_grants: {
         Row: {
           admin_id: string
@@ -2197,7 +2267,29 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      supply_alert_targets: {
+        Row: {
+          auth: string | null
+          device_id: string | null
+          endpoint: string | null
+          id: string | null
+          lead_days: number | null
+          lease_token: string | null
+          next_check_at: string | null
+          owner_id: string | null
+          p256dh: string | null
+          sent_keys: string[] | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "supply_alert_devices_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Functions: {
       add_personal_vial: {
@@ -2648,6 +2740,26 @@ export type Database = {
           subscription_id: string
         }[]
       }
+      claim_supply_alert_devices: {
+        Args: { p_limit: number }
+        Returns: {
+          auth: string
+          device_id: string
+          endpoint: string
+          id: string
+          lease_token: string | null
+          next_check_at: string
+          owner_id: string
+          p256dh: string
+          sent_keys: string[]
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "supply_alert_devices"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
       complete_invitation: {
         Args: { p_id: string; p_name: string; p_user_id: string }
         Returns: undefined
@@ -2905,6 +3017,15 @@ export type Database = {
         Returns: undefined
       }
       mixture_decimal: { Args: { p_text: string }; Returns: number }
+      open_next_vial: {
+        Args: {
+          p_current: string
+          p_mixture: string
+          p_seen_mg: string
+          p_spare: string
+        }
+        Returns: boolean
+      }
       open_vial_of: {
         Args: { p_mixture: string; p_owner: string; p_tracking: boolean }
         Returns: string
@@ -3121,6 +3242,23 @@ export type Database = {
         }
         Returns: string
       }
+      save_cycle_with_supplies: {
+        Args: {
+          p_baseline: string
+          p_cycle_id?: string
+          p_goal: string
+          p_mixtures?: Json
+          p_name: string
+          p_plans: Json
+          p_request_hash: string
+          p_request_key: string
+          p_strengths: Json
+          p_template_id?: string
+          p_time_zone: string
+          p_version?: number
+        }
+        Returns: string
+      }
       save_mixture: {
         Args: {
           p_line_spacing: string
@@ -3201,6 +3339,16 @@ export type Database = {
       }
       set_supplement_tracking: {
         Args: { p_enabled: boolean }
+        Returns: boolean
+      }
+      set_supply_alert_device: {
+        Args: {
+          p_auth?: string
+          p_device_id: string
+          p_endpoint?: string
+          p_mode: string
+          p_p256dh?: string
+        }
         Returns: boolean
       }
       set_supply_tracking: { Args: { p_enabled: boolean }; Returns: boolean }
@@ -3305,6 +3453,10 @@ export type Database = {
       undo_reviewed_day: {
         Args: { p_ids: string[]; p_keys: string[] }
         Returns: undefined
+      }
+      undo_spare_vial: {
+        Args: { p_request_key: string; p_vial_id: string }
+        Returns: boolean
       }
       vial_correction_result: {
         Args: { p_id: string; p_replayed: boolean }

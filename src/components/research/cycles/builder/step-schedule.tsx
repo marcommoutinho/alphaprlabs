@@ -2,7 +2,7 @@
 
 import { clock12, type MassUnit, massLabel, mgFromUnit, shortDate } from "@/lib/alpha/format";
 import { isPositiveDecimal } from "@/lib/calculator/decimal";
-import { type BuilderPhase, type BuilderPlan, endBefore, endsBefore, type Frequency, mixReading, phaseNames } from "@/lib/cycles/builder";
+import { type BuilderPhase, type BuilderPlan, endBefore, endsBefore, mixReading, phaseNames } from "@/lib/cycles/builder";
 import { daysLabel, plusDays } from "@/lib/cycles/geometry";
 import { isLocalTime } from "@/lib/schedule/zone";
 
@@ -35,6 +35,7 @@ export function StepSchedule({ plan, name, start, effective, totalDays, onChange
   const names = phaseNames(plan.phases);
   const total = Math.max(1, totalDays);
   const phases = plan.phases;
+  const compact = !editing && phases.length === 1 && phases[0].kind === "active";
   const patch = (index: number, update: Partial<BuilderPhase>) =>
     onChange(phases.map((phase, i) => i === index ? { ...phase, ...update } : phase));
 
@@ -52,12 +53,12 @@ export function StepSchedule({ plan, name, start, effective, totalDays, onChange
 
   return (
     <>
-      <div className="zpb relative" data-testid="lane-preview" aria-hidden>
+      {!compact && <div className="zpb relative" data-testid="lane-preview" aria-hidden>
         {phases.map((phase) => validDay(phase.day) && validDay(phase.length) && (
           <i key={phase.key} className={phase.kind === "break" ? "o" : undefined}
             style={{ position: "absolute", height: "100%", left: `${(Number(phase.day) - 1) / total * 100}%`, width: `calc(${Number(phase.length) / total * 100}% - 2px)` }} />
         ))}
-      </div>
+      </div>}
       <ol aria-label={`${name} phases`}>
         {phases.map((phase, index) => {
           const next = phases[index + 1];
@@ -73,6 +74,24 @@ export function StepSchedule({ plan, name, start, effective, totalDays, onChange
           const set = (change: Partial<BuilderPhase>) => patch(index, change);
           const title = names[index];
           const validTime = isLocalTime(phase.time);
+          const length = (
+            <label className="zf"><span>Length (days)</span>
+              <input inputMode="numeric" autoComplete="off" value={phase.length}
+                aria-invalid={checkAmounts && !validDay(phase.length)} onChange={(e) => set({ length: e.target.value })} />
+            </label>
+          );
+          const bounds = (
+            <div className="r1">
+              <b data-slot="span">{phase.kind === "break" && "Break · "}{span}</b>
+              <span className="zn">
+                <button aria-label="Shorter" disabled={!valid || Number(phase.length) <= minimum} onClick={() => adjust(index, -1)}>−</button>
+                <button aria-label="Longer" disabled={!valid || !canGrow} onClick={() => adjust(index, 1)}>+</button>
+              </span>
+              {!started && phases.length > 1 && (
+                <button className="zi" onClick={() => onRemove(phase.key)} aria-label={phase.kind === "break" ? "Remove break" : "Remove phase"}>×</button>
+              )}
+            </div>
+          );
           return (
             <li className="zphs" key={phase.key} data-testid="builder-phase" data-kind={phase.kind} aria-label={title}>
               {phase.lock === "ended" ? (
@@ -84,16 +103,7 @@ export function StepSchedule({ plan, name, start, effective, totalDays, onChange
                 </div>
               ) : (
                 <section aria-label={title} data-testid="phase-editor">
-                  <div className="r1">
-                    <b data-slot="span">{phase.kind === "break" && "Break · "}{span}</b>
-                    <span className="zn">
-                      <button aria-label="Shorter" disabled={!valid || Number(phase.length) <= minimum} onClick={() => adjust(index, -1)}>−</button>
-                      <button aria-label="Longer" disabled={!valid || !canGrow} onClick={() => adjust(index, 1)}>+</button>
-                    </span>
-                    {!started && phases.length > 1 && (
-                      <button className="zi" onClick={() => onRemove(phase.key)} aria-label={phase.kind === "break" ? "Remove break" : "Remove phase"}>×</button>
-                    )}
-                  </div>
+                  {!compact && bounds}
                   {started && effective && (
                     <p className="zld" data-testid={ending ? "phase-ending" : undefined}>
                       {ending ? `Ends ${shortDate(plusDays(effective, -1))}` : `Changes apply from ${shortDate(effective)}.`}
@@ -101,39 +111,24 @@ export function StepSchedule({ plan, name, start, effective, totalDays, onChange
                   )}
                   {phase.kind === "active" && (
                     <>
-                      <div className={editing ? "edit-schedule" : "r2"}>
-                        <label className="zf">
-                          <span>Amount ({plan.unit})</span>
-                          <input inputMode="decimal" value={phase.dose} aria-invalid={checkAmounts && !isPositiveDecimal(mg)}
-                            onChange={(e) => set({ dose: e.target.value })} />
-                        </label>
-                        {editing ? <>
-                          {reading && <p className="zld">{reading.display.units} units on the {plan.mix.syringe}-unit syringe</p>}
-                          <div className="zf">
-                            <span>Frequency</span>
-                            <div className="zq" role="group" aria-label="Frequency">
-                              {([["daily", "Daily"], ["every", "Every N days"], ["weekdays", "Weekdays"]] as const).map(([value, label]) =>
-                                <button key={value} aria-pressed={value === phase.frequency} onClick={() => set({ frequency: value })}>{label}</button>)}
-                            </div>
+                      <div className="edit-schedule">
+                        <div className={compact ? "zf2" : undefined}>
+                          <label className="zf">
+                            <span>Amount ({plan.unit})</span>
+                            <input inputMode="decimal" autoComplete="off" value={phase.dose} aria-invalid={checkAmounts && !isPositiveDecimal(mg)}
+                              onChange={(e) => set({ dose: e.target.value })} />
+                          </label>
+                          {compact && length}
+                        </div>
+                        {reading && <p className="zld">{reading.display.units} units on the {plan.mix.syringe}-unit syringe</p>}
+                        <div className="zf">
+                          <span>Frequency</span>
+                          <div className="zq" role="group" aria-label="Frequency">
+                            {([["daily", "Daily"], ["every", "Every N days"], ["weekdays", "Weekdays"]] as const).map(([value, label]) =>
+                              <button key={value} aria-pressed={value === phase.frequency} onClick={() => set({ frequency: value })}>{label}</button>)}
                           </div>
-                        </> : <select className="zp" aria-label="Frequency" value={phase.frequency} onChange={(e) => set({ frequency: e.target.value as Frequency })}>
-                          <option value="daily">Daily</option>
-                          <option value="every">Every N days</option>
-                          <option value="weekdays">Weekdays</option>
-                        </select>}
-                        <div className={editing ? "zrow" : "contents"}>
-                          {editing && <small>Time</small>}
-                          <span className="zn">
-                            <button aria-label="Earlier" disabled={!validTime} onClick={() => set({ time: timeShift(phase.time, -15) })}>−</button>
-                            <label className="relative">
-                              <b>{validTime ? clock12(phase.time) : "Time"}</b>
-                              <input type="time" className="cycle-native" aria-label="Time" value={phase.time} onChange={(e) => set({ time: e.target.value })} />
-                            </label>
-                            <button aria-label="Later" disabled={!validTime} onClick={() => set({ time: timeShift(phase.time, 15) })}>+</button>
-                          </span>
                         </div>
                       </div>
-                      {!editing && reading && <p className="zld">{reading.display.units} units on the {plan.mix.syringe}-unit syringe</p>}
                       {phase.frequency === "every" && (
                         <label className="zf">
                           <span>Every (days)</span>
@@ -148,17 +143,27 @@ export function StepSchedule({ plan, name, start, effective, totalDays, onChange
                           })}
                         </div>
                       )}
+                      <div className="zrow">
+                        <small>Time</small>
+                        <span className="zn">
+                          <button aria-label="Earlier" disabled={!validTime} onClick={() => set({ time: timeShift(phase.time, -15) })}>−</button>
+                          <label className="relative">
+                            <b>{validTime ? clock12(phase.time) : "Time"}</b>
+                            <input type="time" className="cycle-native" aria-label="Time" value={phase.time} onChange={(e) => set({ time: e.target.value })} />
+                          </label>
+                          <button aria-label="Later" disabled={!validTime} onClick={() => set({ time: timeShift(phase.time, 15) })}>+</button>
+                        </span>
+                      </div>
                     </>
                   )}
                   <details>
                     <summary className="zlk">{phase.kind === "active" ? "Days and units" : "Days"}</summary>
-                    <div className="zf2">
+                    {compact && bounds}
+                    <div className={compact ? undefined : "zf2"}>
                       <label className="zf"><span>Starts on day</span>
                         <input inputMode="numeric" value={phase.day} readOnly={started} onChange={(e) => set({ day: e.target.value })} />
                       </label>
-                      <label className="zf"><span>Length (days)</span>
-                        <input inputMode="numeric" value={phase.length} onChange={(e) => set({ length: e.target.value })} />
-                      </label>
+                      {!compact && length}
                     </div>
                     {phase.kind === "active" && (
                       <div className="zrow">

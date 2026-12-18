@@ -74,6 +74,28 @@ describe("push sending", () => {
 });
 
 describe("service worker (public/sw.js in a sandbox)", () => {
+  it("checks current OS permission before showing a private supply alert", async () => {
+    const handlers: Record<string, (event: object) => void> = {};
+    const showNotification = vi.fn(async () => undefined);
+    const self = {
+      location: { origin: "https://app.example" },
+      Notification: { permission: "denied" },
+      addEventListener: (type: string, handler: (event: object) => void) => (handlers[type] = handler),
+      registration: { showNotification },
+    };
+    runInNewContext(await readFile(new URL("../../public/sw.js", import.meta.url), "utf8"), { self, URL, Promise });
+    const push = async () => {
+      let work: unknown;
+      handlers.push({ data: { json: () => ({ tag: "supply-alert", url: "/app/supplies" }) }, waitUntil: (promise: unknown) => (work = promise) });
+      await work;
+    };
+    await push();
+    expect(showNotification).not.toHaveBeenCalled();
+    self.Notification.permission = "granted";
+    await push();
+    expect(showNotification).toHaveBeenCalledTimes(1);
+  });
+
   it("a tap opens the pushed /app path, anything else opens /app", async () => {
     const handlers: Record<string, (event: object) => void> = {};
     const opened: string[] = [];

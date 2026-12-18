@@ -55,10 +55,40 @@ async function signedIn() {
 /** Everything that shows a tracked vial: this screen, Today's low-stock notes, the calculator's "vial … tracked". */
 function revalidateSupplies() {
   revalidatePath(SUPPLIES);
+  revalidatePath("/app/cycles", "layout");
   revalidatePath("/app/today");
   revalidatePath("/app/calculator");
   // R8 Me: the Vials and supplies row's switch.
   revalidatePath("/app/me");
+}
+
+/** Finish the displayed vial and move its mixture link to the selected
+ * matching spare together. A stale link or a changed balance cancels both. */
+export async function openNextAction(input: { id: string; next: string; mixture: string; remaining: string }): Promise<SuppliesActionResult> {
+  await signedIn();
+  const current = vialIdOf(input);
+  const spare = vialIdOf({ id: input?.next });
+  const mix = vialIdOf({ id: input?.mixture });
+  if (!current || !spare || !mix || typeof input?.remaining !== "string") return { error: VIAL_INVALID };
+  const db = await createClient();
+  const { data, error } = await db.rpc("open_next_vial", {
+    p_current: current, p_spare: spare, p_mixture: mix, p_seen_mg: input.remaining,
+  });
+  revalidateSupplies();
+  if (error || !data) return { toast: CORRECTION_CHANGED, tone: "error" };
+  return { saved: true, toast: "Next vial opened." };
+}
+
+export async function undoSpareAction(input: unknown): Promise<boolean> {
+  await signedIn();
+  const id = vialIdOf(input);
+  const key = requestKeyOf(input);
+  if (!id || !key) return false;
+  const db = await createClient();
+  const { data, error } = await db.rpc("undo_spare_vial", { p_vial_id: id, p_request_key: key });
+  if (error || !data) return false;
+  revalidateSupplies();
+  return true;
 }
 
 /**

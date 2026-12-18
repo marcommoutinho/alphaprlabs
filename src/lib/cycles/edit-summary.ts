@@ -1,6 +1,6 @@
 import { clock12, mgFromUnit } from "@/lib/alpha/format";
 import { isPositiveDecimal } from "@/lib/calculator/decimal";
-import { type BuilderPhase, type BuilderPlan, type BuilderState, phaseNames } from "./builder";
+import { type BuilderPhase, type BuilderPlan, type BuilderState, phaseNames, scheduleIssues } from "./builder";
 import { daysLabel } from "./geometry";
 
 function frequency(phase: BuilderPhase) {
@@ -38,6 +38,44 @@ export function sharedLine(plans: readonly BuilderPlan[], totalDays: number) {
     counts.set(line, (counts.get(line) ?? 0) + 1);
   }
   return [...counts].find(([, count]) => count > plans.length / 2 && count > 1)?.[0];
+}
+
+/** A new cycle only abbreviates a schedule when a majority follows that
+ * exact schedule. Never compose a default from independent field counts. */
+export function draftSummary(plans: readonly BuilderPlan[]) {
+  const rows = plans.map((plan) => {
+    const p = plan.phases[0];
+    if (scheduleIssues(plan, "").length) {
+      const missing = plan.phases.some(phase => !Number(phase.length) ||
+        (phase.kind === "active" && !isPositiveDecimal(mgFromUnit(phase.dose, plan.unit))));
+      return { pending: missing ? "Set its amount and days" : "Finish its schedule" };
+    }
+    if (plan.phases.length !== 1 || p.kind !== "active") return { detail: editLine(plan) };
+    const weekdays = p.frequency === "weekdays" && p.days.length === 5 && !p.days.includes(0) && !p.days.includes(6);
+    const length = Number(p.length);
+    return { fields: [
+      amount(p, plan), weekdays ? "Weekdays" : frequency(p), clock12(p.time),
+      p.day === "1" ? `${length} ${length === 1 ? "day" : "days"}` : span(p),
+    ] };
+  });
+  const counts = new Map<string, { fields: string[]; count: number }>();
+  for (const { fields } of rows) {
+    if (!fields) continue;
+    const key = fields.join("|");
+    const match = counts.get(key);
+    if (match) match.count++;
+    else counts.set(key, { fields, count: 1 });
+  }
+  const complete = rows.filter(row => !row.pending).length;
+  const shared = complete >= 3 ? [...counts.values()].find(row => row.count > plans.length / 2) : undefined;
+  return {
+    shared,
+    rows: rows.map(({ fields, pending, detail }) => ({
+      pending,
+      full: fields?.join(", "),
+      line: fields?.filter((value, i) => value !== shared?.fields[i]).join(" · ") ?? detail,
+    })),
+  };
 }
 
 export type EditChange = {

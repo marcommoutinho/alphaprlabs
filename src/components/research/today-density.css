@@ -97,3 +97,8 @@
   .signal-today .tl-r em{font-size:12px}
   .signal-today .tl-r em svg{display:none}
 }
+.signal-today .su h2{display:flex;justify-content:space-between}
+.signal-today .su a{padding:8px 16px}
+.signal-today .su a span{flex:1;min-width:0}.signal-today .su a small{display:block;font-size:12.5px;font-weight:400;color:var(--fg2);line-height:1.4}
+.signal-today .su a.q{background:none;box-shadow:inset 0 0 0 1px var(--line)}.signal-today .su a.q em{color:var(--acc)}
+.signal-today .su a em{white-space:nowrap;font-weight:700}

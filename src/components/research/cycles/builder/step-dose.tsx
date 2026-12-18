@@ -25,11 +25,7 @@ export function StepDose({
         <span className="v">{reading ? reading.display.units + " units" : "Optional"}</span>
         <ChevronRight aria-hidden />
       </summary>
-      <div className="zf2">
-        <label className="zf">
-          <span>Vial (mg)</span>
-          <input inputMode="decimal" value={plan.mix.vialMg} onChange={(e) => onMix({ ...plan.mix, vialMg: e.target.value })} />
-        </label>
+      <div>
         <label className="zf">
           <span>BAC water (mL)</span>
           <input inputMode="decimal" value={plan.mix.liquidMl} onChange={(e) => onMix({ ...plan.mix, liquidMl: e.target.value })} />

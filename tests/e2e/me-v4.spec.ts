@@ -133,7 +133,7 @@ test("preferences persist with the account, follow it to another device, and cha
 
   // The builder: R12's "Add to a cycle" preselects the peptide; a new mix starts on the 30-unit syringe.
   await page.goto(`${APP_ORIGIN}/app/cycles/new?peptide=${aId}`);
-  await page.locator(".zbp").first().getByText("Vial calculator").click();
+  await page.locator(".edit-plan").first().getByText("Vial calculator").click();
   await expect(page.getByRole("group", { name: "Syringe (units)" }).getByRole("button", { name: "30" })).toHaveAttribute("aria-pressed", "true");
   // The calculator's new setup too.
   await page.goto(`${APP_ORIGIN}/app/calculator`);

@@ -15,6 +15,11 @@ import { getSupplementTracking, listRoutines, listTaken } from "@/lib/supplement
 import { supplementsToday } from "@/lib/supplements/view";
 import { deductionsOfVials } from "@/lib/supplies/service";
 import { todaySupply } from "@/lib/supplies/view";
+import { ForecastRefresh } from "@/components/research/supplies/forecast-refresh";
+import { forecastSupply, supplyContext } from "@/lib/supplies/forecast";
+import { planStrengths } from "@/lib/supplies/planning";
+import { loadSupplyLeadDays } from "@/lib/supplies/alerts";
+import { supplyNotices } from "@/lib/supplies/notices";
 import { createClient } from "@/lib/supabase/server";
 
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
@@ -48,7 +53,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Search
   const trackingLoading = getSupplyTracking(db, person.id);
   const vialsLoading = listPersonalVials(db, person.id);
   const trackedLoading = Promise.all([trackingLoading, vialsLoading]).then(([on, all]) => all.filter((vial) => on && vial.mixtureId && !vial.finishedAt));
-  const [cycles, records, skips, library, mixtures, setups, tracking, vials, tracked, deductions, supplementTracking, routines, taken, checkIns] = await Promise.all([
+  const [cycles, records, skips, library, mixtures, setups, tracking, vials, tracked, deductions, supplementTracking, routines, taken, checkIns, strengths, leadDays] = await Promise.all([
     listCycles(db, person.id),
     listDoseRecords(db, person.id),
     listDoseSkips(db, person.id),
@@ -58,17 +63,24 @@ export default async function TodayPage({ searchParams }: { searchParams: Search
     trackingLoading,
     vialsLoading,
     trackedLoading,
-    trackedLoading.then((open) => (open.length ? deductionsOfVials(db, open.map((vial) => vial.id)) : [])),
+    Promise.all([trackingLoading, vialsLoading]).then(([on, all]) => on ? deductionsOfVials(db, all.filter(v => !v.finishedAt).map(v => v.id)) : []),
     getSupplementTracking(db, person.id),
     listRoutines(db, person.id),
     listTaken(db, person.id, { from: supplementFrom }),
     listCheckIns(db, person.id, { from: addDaysToDate(checkInToday, -MEASUREMENT_LOOKBACK_DAYS), to: checkInToday }),
+    planStrengths(db, person.id),
+    loadSupplyLeadDays(db, person.id),
   ]);
   const openVials = new Map<string, string>();
   if (tracking) for (const vial of vials) if (vial.mixtureId && !vial.finishedAt) openVials.set(vial.mixtureId, vial.label);
   const confirmations = confirmationsByCycle(records, skips);
   // R8: a low, empty or over tracked vial beside the doses it serves, and the low row.
   const peptides = new Map(library.map((peptide) => [peptide.id, peptide]));
+  const context = supplyContext({
+    tracking, now, vials, deductions, cycles, confirmations, strengths, peptides,
+    mixtures: [...new Set(mixtures.values())], editingCycleId: null,
+  });
+  const notices = supplyNotices(forecastSupply(context), context.now, leadDays);
   const supply = todaySupply({
     tracking,
     vials: tracked,
@@ -110,7 +122,10 @@ export default async function TodayPage({ searchParams }: { searchParams: Search
   };
 
   return (
+    <>
+    <ForecastRefresh now={context.now} zones={context.commitments.map(c => c.timeZone)} />
     <TodayScreen
+      supply={notices}
       key={dose ?? ""}
       view={view}
       supplements={supplementsToday({ tracking: supplementTracking, routines, taken, now })}
@@ -118,5 +133,6 @@ export default async function TodayPage({ searchParams }: { searchParams: Search
       checkIn={checkIn}
       defaultSyringe={defaultSyringe}
     />
+    </>
   );
 }

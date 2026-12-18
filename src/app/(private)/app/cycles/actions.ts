@@ -28,7 +28,8 @@ import {
   saveRequestHash,
 } from "@/lib/cycles/service";
 import { cycleConfirmations } from "@/lib/doses/service";
-import { validateMixture, VIAL_STRENGTH_TRACKED } from "@/lib/mixtures/rules";
+import { parseDecimal, plain } from "@/lib/calculator/decimal";
+import { MIXTURE_LIMITS, validateMixture, VIAL_STRENGTH_TRACKED } from "@/lib/mixtures/rules";
 import { createClient } from "@/lib/supabase/server";
 
 export type CycleActionResult = {
@@ -108,6 +109,20 @@ function readMixes(input: unknown, form: CycleForm, nameOf: (id: string) => stri
  * builder made for it, and the hash of everything else it sent. Null when
  * the key is missing or malformed.
  */
+function standaloneStrengths(input: unknown, form: CycleForm, mixes: CycleMix[]) {
+  const raw = (input as { strengths?: unknown }).strengths;
+  const result: Record<string, string> = {};
+  if (raw === undefined) return result;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  for (const [id, value] of Object.entries(raw)) {
+    if (!form.plans.some(p => p.peptideId === id) || mixes.some(m => m.peptideId === id && m.kind !== "remove")) return null;
+    const mg = parseDecimal(value);
+    if (!mg?.gt(0) || mg.gt(MIXTURE_LIMITS.vialMg)) return null;
+    result[id] = plain(mg);
+  }
+  return result;
+}
+
 function readRequest(input: unknown): SaveRequest | null {
   if (typeof input !== "object" || input === null) return null;
   const { requestKey, ...submission } = input as Record<string, unknown>;
@@ -119,6 +134,7 @@ function saved(cycleId: string, edit: boolean): CycleActionResult {
   revalidatePath("/app/cycles", "layout");
   revalidatePath("/app/today");
   revalidatePath("/app/calculator");
+  revalidatePath("/app/supplies");
   return { saved: true, cycleId, message: edit ? FUTURE_PLAN_UPDATED : CYCLE_SAVED };
 }
 
@@ -176,6 +192,8 @@ export async function saveCycleAction(input: unknown): Promise<CycleActionResult
   const mixes = form ? readMixes(input, form, nameOf) : null;
   if (!mixes) return { errors: [INVALID_CYCLE] };
   if (!valid.ok || mixes.errors.length) return { errors: [...(valid.ok ? [] : valid.errors), ...mixes.errors] };
+  const strengths = form && standaloneStrengths(input, form, mixes.mixes);
+  if (!strengths) return { errors: [INVALID_CYCLE] };
   const cycle = valid.value;
 
   let revised: RevisedPlan[] | undefined;
@@ -198,7 +216,7 @@ export async function saveCycleAction(input: unknown): Promise<CycleActionResult
 
   let result;
   try {
-    result = await saveCycleWithMixes(db, cycle, revised, mixes.mixes, request);
+    result = await saveCycleWithMixes(db, cycle, revised, mixes.mixes, request, strengths);
   } catch {
     return failed();
   }

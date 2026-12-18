@@ -36,8 +36,11 @@ const ME: NavItem = {
   key: "me",
   label: "Me",
   href: "/app/me",
-  match: ["/app/me", "/app/notifications", "/app/install", "/app/supplies", "/app/supplements"],
+  match: ["/app/me", "/app/notifications", "/app/install", "/app/supplements"],
 };
+
+const SUPPLIES: NavItem = { key: "supplies", label: "Vials and supplies", href: "/app/supplies", match: ["/app/supplies"] };
+const ALERTS: NavItem = { key: "supply-alerts", label: "Supply alerts", href: "/app/supplies/alerts", match: ["/app/supplies/alerts"] };
 
 // ── Business (admins) ───────────────────────────────────
 const OVERVIEW: NavItem = {
@@ -79,7 +82,7 @@ const BUSINESS_ITEMS: readonly NavItem[] = [OVERVIEW, STOCK, LEDGER, ADMIN_LIBRA
 
 /** Signal keeps Today and Cycles on the dock. The remaining entries live in More. */
 export function tabsFor(role: AppRole): readonly NavItem[] {
-  return [TODAY, CYCLES, PROGRESS, LIBRARY, ME, ...(role === "admin" ? [BUSINESS] : [])];
+  return [TODAY, CYCLES, PROGRESS, LIBRARY, SUPPLIES, ALERTS, ME, ...(role === "admin" ? [BUSINESS] : [])];
 }
 
 /** The five destinations in the Business dock. */
@@ -100,5 +103,7 @@ export function activeKey(
   chosen: string | null = null,
 ): string | null {
   const owners = items.filter((item) => item.match.some((prefix) => isUnder(pathname, prefix)));
-  return (owners.find((item) => item.key === chosen) ?? owners[0])?.key ?? null;
+  // A nested destination such as Supply alerts owns its more specific URL.
+  const exact = owners.find(item => item.match.includes(pathname));
+  return (owners.find((item) => item.key === chosen) ?? exact ?? owners[0])?.key ?? null;
 }

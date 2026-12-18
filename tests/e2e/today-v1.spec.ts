@@ -126,7 +126,7 @@ test.describe("phone, dark", () => {
     const low = page.getByTestId("today-low");
     await expect(low).toContainText(`vial ${vialLabel}`);
     await expect(low).toContainText("Low · 200 mcg left, less than the next 400 mcg dose");
-    await expect(low).toHaveAttribute("href", "/app/supplies");
+    await expect(low).toHaveAttribute("href", /^\/app\/supplies\?vial=[0-9a-f-]{36}$/);
     expect(await noSideScroll(page)).toBe(true);
   });
 

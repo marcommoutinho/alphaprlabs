@@ -4,9 +4,11 @@ import { shortDate } from "@/lib/alpha/format";
 import { CYCLE_FROM_TEMPLATE_NOTE } from "@/lib/auth/terms";
 import type { CycleScreen, PlanView } from "@/lib/cycles/screens";
 import { CycleActions, CycleDial } from "./cycle-dial";
+import type { SupplyForecast } from "@/lib/supplies/forecast";
+import { SupplyCard } from "../supplies/supply-card";
 import "./cycle-detail.css";
 
-export function CycleDetail({ screen }: { screen: CycleScreen }) {
+export function CycleDetail({ screen, forecast }: { screen: CycleScreen; forecast: SupplyForecast }) {
   const { id, version, status, name, now, ticks, dial, tiles, logged, plans } = screen;
   const saved = plans.filter((plan) => plan.mix).length;
   const stopped = status === "Paused" || status === "Ended";
@@ -42,6 +44,11 @@ export function CycleDetail({ screen }: { screen: CycleScreen }) {
         ))}
       </div>
       <CycleActions {...{ id, version, status, name, ticks, logged }} remaining={dial.remaining} end={dial.end} />
+      {!stopped && forecast.rows.length > 0 && (
+        <div className="zs edit-cycle" style={{ paddingTop: 6, paddingBottom: 0 }}>
+          <SupplyCard forecast={forecast} editHref={`/app/cycles/${id}/edit`} />
+        </div>
+      )}
       <section className="zl zm cycle-plans">
         <h2 className="kk"><span>Plan</span><span>{plans.length} {plans.length === 1 ? "peptide" : "peptides"}</span></h2>
         {bySchedule(plans).map((group) => (

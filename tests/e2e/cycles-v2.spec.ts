@@ -131,7 +131,7 @@ async function seedTemplate(t: string, peptides: string[]) {
 async function addPeptide(page: Page, name: string) {
   await (await hydrated(page.getByRole("button", { name: "Add peptide" }))).click();
   await page.getByLabel("Search peptides").fill(name);
-  await page.getByRole("button", { name, exact: true }).click();
+  await page.getByRole("button", { name: "Add " + name, exact: true }).click();
 }
 
 const DEVICES = [
@@ -233,9 +233,11 @@ for (const { device, viewport, colorScheme } of DEVICES) {
       await expect(page).toHaveURL(`${APP_ORIGIN}/app/cycles/new`);
       await addPeptide(page, A);
       await addPeptide(page, B);
-      const [first, second] = [page.locator(".zbp").first(), page.locator(".zbp").last()];
-      await expect(page.locator(".zbp > header > b")).toHaveText([A, B]);
+      const [first, second] = [page.locator(".edit-plan").first(), page.locator(".edit-plan").last()];
+      await expect(page.getByTestId("edit-plan").locator(".nm b")).toHaveText([A, B]);
       await shot(page, "builder-1-peptides", device, false);
+      await first.getByTestId("edit-plan").click();
+      await first.getByLabel("Length (days)").fill("28");
       await first.getByText("Days and units").click();
       await first.getByRole("button", { name: "mcg" }).click();
       await first.getByLabel(/Amount/).fill("250");
@@ -254,12 +256,15 @@ for (const { device, viewport, colorScheme } of DEVICES) {
       await expect(first.getByTestId("builder-phase").last()).toContainText("Days 36–63");
       expect(await noSideScroll(page)).toBe(true);
       await shot(page, "builder-3-schedule", device);
-      await second.getByLabel(/Amount/).fill("2.5");
-      await second.getByLabel("Frequency").selectOption("weekdays");
-      await second.getByRole("button", { name: "Wed" }).click();
+      await expect(first).toContainText("5 units on the 30-unit syringe");
+      await second.getByTestId("edit-plan").click();
+      await second.getByLabel("Amount (mcg)").fill("2500");
+      await second.getByLabel("Length (days)").fill("28");
+      await second.getByRole("button", { name: "Weekdays" }).click();
+      const weekdays = second.getByRole("group", { name: "Weekdays" });
+      for (const day of ["Tue", "Wed", "Thu"]) await weekdays.getByRole("button", { name: day, exact: true }).click();
       await page.getByLabel("Name", { exact: true }).fill(`Scratch ${t}`);
       await page.getByLabel("Goal").fill("Recovery");
-      await expect(first).toContainText("5 units on the 30-unit syringe");
       expect(await noSideScroll(page)).toBe(true);
       await shot(page, "builder-4-review", device);
       await page.getByRole("button", { name: "Save cycle" }).click();
@@ -285,10 +290,13 @@ for (const { device, viewport, colorScheme } of DEVICES) {
       await page.getByRole("link", { name: "Use as starting point" }).click();
       await expect(page).toHaveURL(`${APP_ORIGIN}/app/cycles/new?template=${template.id}`);
       await expect(page.getByTestId("template-note")).toContainText("Your own copy");
-      await expect(page.locator(".zbp > header > b")).toHaveText([A, B]);
+      await expect(page.getByTestId("edit-plan").locator(".nm b")).toHaveText([A, B]);
+      await page.getByTestId("edit-plan").first().click();
       await expect(page.getByLabel(/Amount/).first()).toHaveValue("250");
-      await expect(page.locator(".zbp").first().getByTestId("builder-phase")).toHaveCount(2);
+      await expect(page.locator(".edit-plan").first().getByTestId("builder-phase")).toHaveCount(2);
+      await page.getByTestId("edit-plan").last().click();
       await expect(page.getByTestId("phase-editor").getByRole("group", { name: "Weekdays" }).locator("[aria-pressed=true]")).toHaveText(["Mon", "Thu"]);
+      await page.getByTestId("edit-cycle-fields").click();
       await expect(page.getByLabel("Name", { exact: true })).toHaveValue(template.name);
       await page.getByLabel("Goal").fill("Recovery");
       await page.getByRole("button", { name: "Save cycle" }).click();

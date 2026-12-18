@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "@/components/alpha/link";
 import { unstable_rethrow, useRouter } from "next/navigation";
 import { Temporal } from "@js-temporal/polyfill";
 import { useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
@@ -8,6 +7,9 @@ import { saveCycleAction } from "@/app/(private)/app/cycles/actions";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { shortDate } from "@/lib/alpha/format";
 import { OFFLINE_REASON, useOnline } from "@/components/alpha/online";
+import { Sheet, SheetContent } from "@/components/alpha/sheet";
+import { SupplyCard } from "@/components/research/supplies/supply-card";
+import { ForecastRefresh } from "@/components/research/supplies/forecast-refresh";
 import { CYCLE_FROM_TEMPLATE_NOTE, TEMPLATE_NOTICE } from "@/lib/auth/terms";
 import { useAlphaToast } from "@/components/alpha/toast";
 import type { SyringeCapacity } from "@/lib/calculator/calculator";
@@ -30,24 +32,38 @@ import {
   withUnit,
   formFromBuilder,
 } from "@/lib/cycles/builder";
-import { editChanges, editLine, sharedLine } from "@/lib/cycles/edit-summary";
+import { draftSummary, editChanges, editLine, sharedLine } from "@/lib/cycles/edit-summary";
+import { forecastSupply, type SupplyContext } from "@/lib/supplies/forecast";
 import { plusDays } from "@/lib/cycles/geometry";
 import { type CyclePeptide, CYCLE_LIMITS, PEPTIDE_REQUIRED, tomorrowIn } from "@/lib/cycles/rules";
 import { SAVE_FAILED_MESSAGE } from "@/lib/app/save";
 import { isLocalDate, isValidTimeZone } from "@/lib/schedule/zone";
 import { EditReview } from "./edit-review";
 import { Issues } from "./parts";
+import { PlanVials, VialCount } from "./plan-vials";
 import { StepDose } from "./step-dose";
 import { AddPeptide } from "./step-peptides";
 import { CycleFields } from "./step-review";
 import { StepSchedule } from "./step-schedule";
 import "./edit-cycle.css";
+import "./new-cycle.css";
 
 // The device's IANA zone: the suggestion for a new cycle. Read on the client
 // only; the server renders without it.
 const noSubscription = () => () => {};
 const deviceZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone ?? "";
 const noZone = () => "";
+
+/** No strength is guessed if personal stock has more than one label. */
+function withStrength(mix: BuilderMix, id: string, supply: SupplyContext) {
+  if (mix.vialMg || !supply.tracking) return mix;
+  const seen = new Set(supply.stock.filter(vial => vial.peptideId === id).map(vial => vial.strengthMg));
+  return seen.size === 1 ? { ...mix, vialMg: [...seen][0] } : mix;
+}
+
+function blankPlan(plan: BuilderPlan): BuilderPlan {
+  return { ...plan, unit: "mcg", phases: plan.phases.map(phase => ({ ...phase, length: "", days: [1, 2, 3, 4, 5] })) };
+}
 
 /**
  * The builder edits all plans together. Existing phase locks, mixture links and
@@ -59,6 +75,7 @@ const noZone = () => "";
  */
 export function CycleBuilder({
   initial,
+  supply,
   peptides,
   zones,
   now,
@@ -70,6 +87,7 @@ export function CycleBuilder({
   startLocked = false,
 }: {
   initial: BuilderState;
+  supply: SupplyContext;
   /** Names for every peptide the builder may show (only available ones are offered). */
   peptides: CyclePeptide[];
   zones: string[];
@@ -87,9 +105,17 @@ export function CycleBuilder({
   startLocked?: boolean;
 }) {
   const editing = initial.cycleId !== null;
-  const [state, setState] = useState<BuilderState>(initial);
-  const [expanded, setExpanded] = useState<string | null>(null);
-  const [showFields, setShowFields] = useState(!editing);
+  const [state, setState] = useState<BuilderState>(() => editing ? initial : {
+    ...initial,
+    plans: initial.plans.map(plan => {
+      const mix = plan.mix.vialMg ? plan.mix : savedMixes[plan.peptideId] ?? plan.mix;
+      const current = { ...plan, mix: withStrength(mix, plan.peptideId, supply) };
+      return !templateName && !plan.dose ? blankPlan(current) : current;
+    }),
+  });
+  const [expanded, setExpanded] = useState<string | null>(!editing && !templateName ? initial.plans[0]?.peptideId ?? null : null);
+  const [showFields, setShowFields] = useState(!editing && !templateName);
+  const [dirtyDraft, setDirtyDraft] = useState(!editing && !templateName && !!initial.plans.length);
   const [discard, setDiscard] = useState(false);
   const issuesRef = useRef<HTMLDivElement>(null);
   const [issues, setIssues] = useState<string[]>([]);
@@ -121,6 +147,8 @@ export function CycleBuilder({
 
   const online = useOnline();
   const totalDays = cycleDays(state);
+  const forecast = useMemo(() => forecastSupply(supply, { ...state, timeZone: zoneForDates }), [supply, state, zoneForDates]);
+  const draft = editing ? null : draftSummary(state.plans);
   const cancelHref = editing ? `/app/cycles/${state.cycleId}` : "/app/cycles";
   const changes = editing ? editChanges(initial, state) : [];
   const changed = new Set(changes.map(c => c.peptideId));
@@ -131,7 +159,7 @@ export function CycleBuilder({
     return c.schedule && plan?.planId && plan.started ? effective[plan.planId] : undefined;
   }));
   const appliesFrom = dates.size === 1 ? [...dates][0] : undefined;
-  const leave = () => changes.length ? setDiscard(true) : router.push(cancelHref);
+  const leave = () => changes.length || dirtyDraft ? setDiscard(true) : router.push(cancelHref);
 
   function openPlan(id: string | null) {
     setExpanded(id);
@@ -141,7 +169,6 @@ export function CycleBuilder({
   const fail = (list: string[]) => {
     setIssues(list);
     setIssuesOpen(false);
-    if (!editing) return;
     const invalid = state.plans.find(p => {
       const name = nameOf(p.peptideId);
       return [...mixIssues(p, name), ...scheduleIssues(p, name)].includes(list[0]);
@@ -154,13 +181,19 @@ export function CycleBuilder({
     requestAnimationFrame(() => issuesRef.current?.scrollIntoView({ block: "center" }));
   };
   const updatePlan = (index: number, change: (plan: BuilderPlan) => BuilderPlan) => {
-    if (editing) setIssues([]);
+    setIssues([]);
+    if (!editing) setDirtyDraft(true);
     setState((s) => ({ ...s, plans: s.plans.map((p, i) => (i === index ? change(p) : p)) }));
   };
   function toggle(peptide: CyclePeptide) {
     setIssues([]);
-    if (editing) openPlan(selected.has(peptide.id) ? null : peptide.id);
-    setState((s) => togglePlan(s, peptide.id, () => newBuilderPlan(peptide.id, savedMixes[peptide.id] ?? blankMix(defaultSyringe))));
+    if (!editing) setDirtyDraft(true);
+    openPlan(selected.has(peptide.id) ? null : peptide.id);
+    setState((s) => togglePlan(s, peptide.id, () => {
+      const mix = withStrength(savedMixes[peptide.id] ?? blankMix(defaultSyringe), peptide.id, supply);
+      const fresh = newBuilderPlan(peptide.id, mix);
+      return editing ? fresh : blankPlan(fresh);
+    }));
   }
 
   function save() {
@@ -197,34 +230,37 @@ export function CycleBuilder({
   const available = peptides.filter((p) => p.available && !selected.has(p.id));
   const saveButton = <button className="zx" disabled={!online || pending} onClick={save}>{pending ? "Saving…" : "Save cycle"}</button>;
   return (
-    <main className={editing ? "signal-cycles edit-cycle" : "signal-cycles"} data-testid="cycle-builder">
+    <main className={editing ? "signal-cycles edit-cycle" : "signal-cycles edit-cycle new-cycle"} data-testid="cycle-builder">
+      <ForecastRefresh now={supply.now} zones={[zoneForDates, ...supply.commitments.map(c => c.timeZone)]} />
       <div className="zs">
         <nav aria-label="Builder" className="zb">
-          {editing ? <button className="bk" onClick={leave} disabled={pending}><ChevronLeft aria-hidden />Cancel</button>
-            : <Link href={cancelHref} className="bk"><ChevronLeft aria-hidden />Cancel</Link>}
+          <button className="bk" onClick={leave} disabled={pending}><ChevronLeft aria-hidden />Cancel</button>
         </nav>
         <h1 className="kk" data-testid="builder-title"><span>{editing ? "Edit cycle" : "New cycle"}</span></h1>
         <fieldset disabled={pending}>
-          {editing && (
+          {(editing || !!templateName) && (
             <button className="zr" data-testid="edit-cycle-fields" aria-expanded={showFields} onClick={() => setShowFields(!showFields)}>
               <span className="nm">
                 <b>{state.name || initial.name}</b>
                 <small>{state.goal} · {timeZone}
-                  {isLocalDate(state.start) && totalDays > 0 && <> · <span>{shortDate(state.start)} → {shortDate(plusDays(state.start, totalDays - 1))}</span></>}
+                  {editing && isLocalDate(state.start) && totalDays > 0 && <> · <span>{shortDate(state.start)} → {shortDate(plusDays(state.start, totalDays - 1))}</span></>}
                 </small>
               </span>
               <ChevronRight aria-hidden />
             </button>
           )}
-          {showFields && <CycleFields
+          {(showFields || !editing) && <CycleFields
             state={state} timeZone={timeZone} zones={zoneOptions} totalDays={totalDays}
+            showFields={showFields}
             startLocked={startLocked}
             onChange={(patch) => {
-              if (editing) setIssues([]);
+              setIssues([]);
+              if (!editing) setDirtyDraft(true);
               setState((s) => ({ ...s, ...patch }));
             }}
             onStart={(start) => {
-              if (editing) setIssues([]);
+              setIssues([]);
+              if (!editing) setDirtyDraft(true);
               setStartTouched(true);
               setState((s) => ({ ...s, start }));
             }}
@@ -235,7 +271,14 @@ export function CycleBuilder({
             <div className="kk zg"><span>Peptides</span><span>{state.plans.filter(p => p.started).length} started</span></div>
             {common && <p className="zld" data-testid="shared-plan">{common} unless shown</p>}
           </>}
-          <div data-testid="selected-peptides" className={editing ? "zl" : undefined}>
+          {draft && state.plans.length > 0 && <>
+            <div className="kk zg"><span>Peptides · {state.plans.length}</span><time>Vials</time></div>
+            {draft.shared && <p className="meta" data-testid="shared-plan">
+              <b>{draft.shared.count === state.plans.length ? `All ${state.plans.length}` : `${draft.shared.count} of ${state.plans.length}`}</b>
+              {" · "}{draft.shared.fields.join(" · ")}
+            </p>}
+          </>}
+          <div data-testid="selected-peptides" className="zl">
             {state.plans.map((plan, index) => {
               const name = nameOf(plan.peptideId);
               const peptide = library.get(plan.peptideId);
@@ -245,30 +288,35 @@ export function CycleBuilder({
                 const phase = newPhase(plan, kind);
                 update((p) => ({ ...p, phases: [...p.phases, phase] }));
               };
-              const open = !editing || expanded === plan.peptideId;
+              const open = expanded === plan.peptideId;
+              const row = forecast.rows.find(row => row.peptideId === plan.peptideId);
+              const summary = draft?.rows[index];
               const dirty = changed.has(plan.peptideId);
               const line = editing ? editLine(plan, totalDays) : "";
               const remove = <button className="zp d" onClick={() => toggle(peptide ?? { id: plan.peptideId, name, available: false })}>Remove</button>;
               const unavailable = !peptide?.available && <span className="stt">Not offered</span>;
-              const errors = editing && issues.length ? [...mixIssues(plan, name), ...scheduleIssues(plan, name)] : [];
+              const errors = issues.length ? [...mixIssues(plan, name), ...scheduleIssues(plan, name)] : [];
               return (
-                <section className={editing ? `edit-plan${open ? " open" : ""}` : "zbp"} key={plan.peptideId} aria-label={name}>
-                  {editing ? (
-                    <button id={`edit-plan-${plan.peptideId}`} className="zr" aria-expanded={open} data-testid="edit-plan"
-                      onClick={() => openPlan(open ? null : plan.peptideId)}>
-                      <span className="nm">
-                        <b>{name}</b>
-                        {(dirty || line !== common) && <small className={dirty ? "changed" : undefined}>{line}</small>}
-                      </span>
-                      {unavailable}
-                      {(dirty || errors.length > 0) && <span className="stt ed">{errors.length ? "Check" : "Edited"}</span>}
-                      <ChevronRight aria-hidden />
-                    </button>
-                  ) : <>
-                    <header><b>{name}</b>{plan.started ? <span className="stt">Started</span> : remove}</header>
+                <section className={`edit-plan${open ? " open" : ""}`} key={plan.peptideId} aria-label={name}>
+                  <button id={`edit-plan-${plan.peptideId}`} className="zr" aria-expanded={open} data-testid="edit-plan"
+                    onClick={() => openPlan(open ? null : plan.peptideId)}>
+                    <span className="nm">
+                      <b>{name}</b>
+                      {summary ? (
+                        <small className={summary.pending ? "changed" : undefined}>
+                          {summary.pending}
+                          {summary.line && <span className={draft?.shared ? "df x" : "df"} aria-hidden={!!summary.full}>{summary.line}</span>}
+                          {summary.full && <span className="sr-only">{summary.full}</span>}
+                        </small>
+                      ) : (dirty || line !== common) && <small className={dirty ? "changed" : undefined}>{line}</small>}
+                    </span>
                     {unavailable}
-                  </>}
+                    {(dirty || errors.length > 0) && <span className="stt ed">{errors.length ? "Check" : "Edited"}</span>}
+                    {!editing && !summary?.pending && <VialCount row={row} />}
+                    <ChevronRight aria-hidden />
+                  </button>
                   {open && <>
+                    <PlanVials row={row} plan={plan} tracking={forecast.tracking} incomplete={summary?.pending} />
                     {errors.length > 0 && <p className="edit-error">{errors[0]}</p>}
                     <StepSchedule
                       editing={editing}
@@ -286,6 +334,14 @@ export function CycleBuilder({
                       onRemove={(key) => update((p) => endPlanNow(p, key, state.start, applies) ??
                         { ...p, phases: p.phases.filter((phase) => phase.key !== key) })}
                     />
+                    <label className="zf vial-strength">
+                      <span>Vial (mg) <i>· optional</i></span>
+                      <input inputMode="decimal" aria-label="Vial (mg)" autoComplete="off" value={plan.mix.vialMg}
+                        onChange={event => {
+                          const vialMg = event.target.value;
+                          update(p => ({ ...p, mix: { ...p.mix, vialMg } }));
+                        }} />
+                    </label>
                     {plan.phases.length < CYCLE_LIMITS.phases && (
                       <div className="grid grid-cols-2">
                         <button className="zlk" onClick={() => add("active")}>Add phase</button>
@@ -293,13 +349,14 @@ export function CycleBuilder({
                       </div>
                     )}
                     <StepDose plan={plan} onMix={(mix) => update((p) => ({ ...p, mix }))} linked={planLink(state, plan) !== null} />
-                    {editing && !plan.started && remove}
+                    {!plan.started && remove}
                   </>}
                 </section>
               );
             })}
           </div>
-          {state.plans.length < CYCLE_LIMITS.plans && <AddPeptide library={available} onAdd={toggle} />}
+          {state.plans.length < CYCLE_LIMITS.plans && !!available.length && <AddPeptide library={available} supply={supply} onAdd={toggle} />}
+          {!editing && <SupplyCard forecast={forecast} onPlan={openPlan} />}
           {templateName && <p className="zno" data-testid="template-reference-notice" role="note">{TEMPLATE_NOTICE}</p>}
           {issues.length > 0 && <div ref={issuesRef}>
             <Issues issues={issues} open={issuesOpen} onOpenChange={setIssuesOpen} />
@@ -311,6 +368,17 @@ export function CycleBuilder({
               setState(initial);
               router.replace(cancelHref);
             }} /> : saveButton}
+          {!editing && <Sheet open={discard} onOpenChange={setDiscard}>
+            <SheetContent size="auto" title="Discard this cycle?">
+              <div className="signal-cycles">
+                <p className="sub">Nothing has been saved yet.</p>
+                <div className="btns">
+                  <button className="b2" onClick={() => setDiscard(false)}>Keep editing</button>
+                  <button className="b1 dz" onClick={() => router.replace(cancelHref)}>Discard</button>
+                </div>
+              </div>
+            </SheetContent>
+          </Sheet>}
           {!online && <p className="zld" role="status">{OFFLINE_REASON}</p>}
         </fieldset>
       </div>

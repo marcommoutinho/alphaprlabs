@@ -3,9 +3,9 @@ import { CycleBuilder } from "@/components/research/cycles/builder/cycle-builder
 import { requireResearcher } from "@/lib/auth/session";
 import { builderForEdit } from "@/lib/cycles/builder";
 import { timeZoneOptions } from "@/lib/cycles/display";
-import { getCycle, listCyclePeptides } from "@/lib/cycles/service";
-import { cycleConfirmations } from "@/lib/doses/service";
-import { listMixtures } from "@/lib/mixtures/service";
+import { listCyclePeptides } from "@/lib/cycles/service";
+import { loadSupplyData } from "@/lib/supplies/planning";
+import { supplyContext } from "@/lib/supplies/forecast";
 import { createClient } from "@/lib/supabase/server";
 
 type Params = Promise<{ cycleId: string }>;
@@ -23,18 +23,24 @@ export default async function EditCyclePage({ params }: { params: Params }) {
   const { cycleId } = await params;
   const person = await requireResearcher(`/app/cycles/${encodeURIComponent(cycleId)}/edit`);
   const db = await createClient();
-  const [cycle, peptides, mixtures] = await Promise.all([getCycle(db, cycleId), listCyclePeptides(db), listMixtures(db, person.id)]);
+  const [data, peptides] = await Promise.all([loadSupplyData(db, person.id), listCyclePeptides(db)]);
+  const cycle = data.cycles.find(c => c.id === cycleId);
   if (!cycle || cycle.ownerId !== person.id) notFound();
-  const confirmations = await cycleConfirmations(db, cycle.id);
+  const confirmations = data.confirmations.get(cycle.id) ?? [];
 
   const current = cycle.revisions[cycle.revisions.length - 1];
   if (current.pausedOn || current.endedOn) redirect(`/app/cycles/${cycle.id}`);
   const now = new Date();
   // Recorded doses and skips: never replaced, and they count as started.
-  const { initial, savedMixes, effective, startLocked } = builderForEdit(cycle, confirmations, mixtures, now, person.preferences.defaultSyringe);
+  const { initial, savedMixes, effective, startLocked } = builderForEdit(cycle, confirmations, data.mixtures, now, person.preferences.defaultSyringe);
+  for (const plan of initial.plans) {
+    if (plan.planId && !plan.mix.linked) plan.mix.vialMg = data.strengths.get(plan.planId) ?? "";
+  }
+  const supply = supplyContext({ ...data, now, editingCycleId: cycle.id, peptides: new Map(peptides.map(p => [p.id, p])) });
 
   return (
     <CycleBuilder
+      supply={supply}
       initial={initial}
       peptides={peptides}
       zones={timeZoneOptions(["UTC", current.timeZone])}

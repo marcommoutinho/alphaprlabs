@@ -8,13 +8,14 @@ import { CYCLE_LIMITS } from "@/lib/cycles/rules";
 import { isLocalDate } from "@/lib/schedule/zone";
 
 export function CycleFields({
-  state, timeZone, zones, totalDays, startLocked, onChange, onStart, children,
+  state, timeZone, zones, totalDays, startLocked, showFields, onChange, onStart, children,
 }: {
   state: BuilderState;
   timeZone: string;
   zones: readonly string[];
   totalDays: number;
   startLocked: boolean;
+  showFields: boolean;
   onChange: (patch: Partial<Pick<BuilderState, "name" | "goal" | "baseline" | "timeZone">>) => void;
   onStart: (date: string) => void;
   children: React.ReactNode;
@@ -22,32 +23,34 @@ export function CycleFields({
   const valid = isLocalDate(state.start);
   return (
     <>
-      <label className="zf">
-        <span>Name</span>
-        <input name="name" autoComplete="off" required maxLength={CYCLE_LIMITS.name} value={state.name}
-          onChange={(e) => onChange({ name: e.target.value })} />
-      </label>
+      {showFields && <>
+        <label className="zf">
+          <span>Name</span>
+          <input name="name" autoComplete="off" required maxLength={CYCLE_LIMITS.name} value={state.name}
+            onChange={(e) => onChange({ name: e.target.value })} />
+        </label>
+        <label className="zf">
+          <span>Goal</span>
+          <input name="goal" autoComplete="off" required maxLength={CYCLE_LIMITS.goal} value={state.goal}
+            onChange={(e) => onChange({ goal: e.target.value })} />
+        </label>
+        <details>
+          <summary className="zr mt-3"><span className="nm"><b>Time zone</b><small>{timeZone}</small></span><ChevronRight aria-hidden /></summary>
+          <label className="zf">
+            <span>Time zone</span>
+            <select name="timeZone" value={timeZone} onChange={(e) => onChange({ timeZone: e.target.value })}>
+              {!timeZone && <option value="">Choose a time zone</option>}
+              {zones.map((zone) => <option key={zone} value={zone}>{zone}</option>)}
+            </select>
+          </label>
+          <label className="zf">
+            <span>Starting baseline</span>
+            <input name="baseline" autoComplete="off" maxLength={CYCLE_LIMITS.baseline} value={state.baseline}
+              onChange={(e) => onChange({ baseline: e.target.value })} />
+          </label>
+        </details>
+      </>}
       {children}
-      <label className="zf">
-        <span>Goal</span>
-        <input name="goal" autoComplete="off" required maxLength={CYCLE_LIMITS.goal} value={state.goal}
-          onChange={(e) => onChange({ goal: e.target.value })} />
-      </label>
-      <details>
-        <summary className="zr mt-3"><span className="nm"><b>Time zone</b><small>{timeZone}</small></span><ChevronRight aria-hidden /></summary>
-        <label className="zf">
-          <span>Time zone</span>
-          <select name="timeZone" value={timeZone} onChange={(e) => onChange({ timeZone: e.target.value })}>
-            {!timeZone && <option value="">Choose a time zone</option>}
-            {zones.map((zone) => <option key={zone} value={zone}>{zone}</option>)}
-          </select>
-        </label>
-        <label className="zf">
-          <span>Starting baseline</span>
-          <input name="baseline" autoComplete="off" maxLength={CYCLE_LIMITS.baseline} value={state.baseline}
-            onChange={(e) => onChange({ baseline: e.target.value })} />
-        </label>
-      </details>
       <div className="zrow">
         <div>
           <small>Start</small>

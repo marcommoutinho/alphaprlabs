@@ -260,8 +260,9 @@ test("R6 hides withdrawn peptides; a template names one and is still a starting 
   await expect(page).toHaveURL(`${APP_ORIGIN}/app/cycles/new?template=${templateId}`);
   await expect(page.getByTestId("builder-title")).toHaveText("New cycle");
   await expect(page.getByTestId("template-note")).toContainText("Your own copy");
+  await (await hydrated(page.getByTestId("edit-cycle-fields"))).click();
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue(templateName);
-  const selected = page.locator(".zbp");
+  const selected = page.locator(".edit-plan");
   await expect(selected).toHaveCount(2);
   await expect(selected.filter({ hasText: W })).toContainText("Not offered");
   await expect(selected.filter({ hasText: A })).not.toContainText("Not offered");

@@ -120,11 +120,12 @@ const researcherVisits = (s: Seed): Visit[] => [
           const builder = page.getByTestId("cycle-builder");
           await (await hydrated(builder.getByRole("button", { name: "Add peptide" }))).click();
           await page.getByLabel("Search peptides").fill(s.researcher.peptide);
-          await page.getByTestId("all-peptides").getByRole("button", { name: s.researcher.peptide, exact: true }).click();
+          await page.getByTestId("all-peptides").getByRole("button", { name: "Add " + s.researcher.peptide, exact: true }).click();
           const phase = builder.getByTestId("phase-editor").first();
           await phase.locator("summary").filter({ hasText: "Days and units" }).click();
           await phase.getByRole("group", { name: "Dose unit" }).getByRole("button", { name: "mcg" }).click();
           await phase.getByLabel("Amount (mcg)").fill("250");
+          await phase.getByLabel("Length (days)").fill("28");
           await phase.getByLabel("Time", { exact: true }).fill("08:00");
           expect(await smallFields(page), "schedule").toEqual([]);
           await builder.locator("summary").filter({ hasText: "Vial calculator" }).click();

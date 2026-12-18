@@ -236,8 +236,11 @@ export function builderForEdit(
 }
 
 /** The builder's model as the stored form (rules.ts), for the server action. */
-export function formFromBuilder(state: BuilderState): CycleForm {
+export function formFromBuilder(state: BuilderState): CycleForm & { strengths?: Record<string, string> } {
+  const strengths = Object.fromEntries(state.plans.flatMap(({ peptideId, mix }) =>
+    !mix.liquidMl.trim() && mix.vialMg.trim() ? [[peptideId, mix.vialMg]] : []));
   return {
+    ...(Object.keys(strengths).length ? { strengths } : {}),
     cycleId: state.cycleId,
     version: state.version,
     templateId: state.templateId,
@@ -448,7 +451,7 @@ const canonical = (text: string) => normalizeDecimal(text);
  * A peptide's entry, from its mix and the plan's mixture when the builder
  * opened (`link`, planLink): blank with a link is `remove`, blank without
  * one is nothing to send; the linked mixture's setup unchanged is `keep`;
- * anything else is `set`. mixIssues keeps half-filled mixes from saving.
+ * anything else is `set`. Strength alone is stored on the plan without a mixture.
  */
 export function mixEntry(plan: Pick<BuilderPlan, "peptideId" | "mix">, link: MixLink | null = null): MixEntry | null {
   const { mix } = plan;
@@ -487,7 +490,7 @@ export function phaseNames(phases: readonly Pick<BuilderPhase, "kind">[]): strin
   });
 }
 
-/** R4b: the mix is optional, but a half-filled or impossible one is not saved. */
+/** A standalone vial size is enough to plan. A mixture also requires valid water. */
 export function mixIssues(plan: BuilderPlan, name: string): string[] {
   const { vialMg, liquidMl } = plan.mix;
   if (!vialMg.trim() && !liquidMl.trim()) return [];
@@ -496,6 +499,7 @@ export function mixIssues(plan: BuilderPlan, name: string): string[] {
   const liquid = parseDecimal(liquidMl);
   if (!vial || !vial.greaterThan(0)) issues.push(`${name}: ${VIAL_MISSING}`);
   else if (vial.greaterThan(MIXTURE_LIMITS.vialMg)) issues.push(`${name}: ${lower(VIAL_TOO_LARGE)}`);
+  if (!liquidMl.trim() && !plan.mix.linked) return issues;
   if (!liquid || !liquid.greaterThan(0)) issues.push(`${name}: ${WATER_MISSING}`);
   else if (liquid.greaterThan(MIXTURE_LIMITS.liquidMl)) issues.push(`${name}: ${lower(LIQUID_TOO_LARGE)}`);
   return issues;

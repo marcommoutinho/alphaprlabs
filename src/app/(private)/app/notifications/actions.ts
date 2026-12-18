@@ -42,8 +42,9 @@ export async function saveDevice(input: unknown): Promise<SaveDeviceResult> {
  * "Turn off reminders": disables the signed-in researcher's rows for this
  * device (its endpoint and its device id) and marks the device off.
  */
-export async function turnOffDevice(input: { endpoint: unknown; deviceId?: unknown }): Promise<{ ok: boolean }> {
-  if (!(await currentResearcher())) return { ok: false };
+export async function turnOffDevice(input: { endpoint: unknown; deviceId?: unknown }): Promise<{ ok: boolean; keepSubscription?: boolean }> {
+  const person = await currentResearcher();
+  if (!person) return { ok: false };
   // The device id is required: it marks the device off. A non-push-service
   // endpoint has no row, so it is left out.
   const deviceId = deviceIdOf(input.deviceId);
@@ -55,7 +56,11 @@ export async function turnOffDevice(input: { endpoint: unknown; deviceId?: unkno
     p_endpoint: canonicalEndpoint(input.endpoint) ?? undefined,
     p_device_id: deviceId,
   });
-  return { ok: !error };
+  if (error) return { ok: false };
+  // Turning off doses must not unsubscribe a phone that still receives supply alerts.
+  const supply = await supabase.from("supply_alert_devices").select("device_id")
+    .eq("owner_id", person.id).eq("device_id", deviceId).maybeSingle();
+  return supply.error || supply.data ? { ok: true, keepSubscription: true } : { ok: true };
 }
 
 type TestResult = { toast: string; tone: "info" | "error" };

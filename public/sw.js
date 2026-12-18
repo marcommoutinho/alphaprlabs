@@ -130,6 +130,8 @@ self.addEventListener("push", (event) => {
   }
   const title = typeof data.title === "string" && data.title ? data.title : "Alpha PR Labs";
   const tag = typeof data.tag === "string" && data.tag ? data.tag : undefined;
+  // The server cannot inspect OS permission while the app is closed.
+  if (tag === "supply-alert" && self.Notification?.permission !== "granted") return;
   const jobId = isJobId(data.jobId) ? data.jobId : undefined;
   const show = async () => {
     const renotify = alertsAgain(await showingWith(tag), jobId);

@@ -45,6 +45,7 @@ import { CheckInSheet, type CheckInContext } from "./check-in-sheet";
 import { LogSheet, type SheetSubmission, SupplementSheet } from "./log-sheet";
 import { useTakeSupplement } from "./supplement-taken";
 import { rememberLoaded } from "./today-loaded";
+import type { SupplyNotices } from "@/lib/supplies/notices";
 import { vialName } from "@/lib/supplies/name";
 
 /** Today's check-in, as R1's card and R6 need it. */
@@ -54,6 +55,7 @@ type Props = {
   view: TodayView;
   supplements: SupplementToday;
   lowVials: readonly LowVialRow[];
+  supply: SupplyNotices;
   checkIn: TodayCheckIn;
   /** R8's default syringe: the log sheet's syringe when no saved mixture says otherwise. */
   defaultSyringe?: SyringeCapacity;
@@ -160,7 +162,7 @@ function useRequestKeys() {
  * tap opens the live details, and day reviews preserve the keys and amounts
  * visible when the review opened.
  */
-export function TodayScreen({ view, supplements, lowVials, checkIn, defaultSyringe = 100 }: Props) {
+export function TodayScreen({ view, supplements, lowVials, supply, checkIn, defaultSyringe = 100 }: Props) {
   const router = useRouter();
   const pathname = usePathname();
   const toast = useAlphaToast();
@@ -563,7 +565,7 @@ export function TodayScreen({ view, supplements, lowVials, checkIn, defaultSyrin
   const overdue = items.filter((item) => item.kind === "open");
   const rail = dayRail(items, supplements.rows);
   useNavCount("today", overdue.length ? { text: String(overdue.length), tone: "missed" } : null);
-  useNavCount("supplies", lowCounter(lowVials.length));
+  useNavCount("supplies", lowCounter(lowVials.length + supply.notices.length));
   const next = items.filter((item) => item.kind === "next");
   const sheetDetail = sheetKey ? (view.doses[sheetKey] ?? null) : null;
   // A dose's controls wait while it is being saved (or a supplement is); the other doses' stay usable.
@@ -621,17 +623,24 @@ export function TodayScreen({ view, supplements, lowVials, checkIn, defaultSyrin
           setCheckInFeeling(feeling);
           setCheckInOpen(true);
         }} />}
-        {next.length > 0 && <ComingUp items={next} />}
-        {lowVials.length > 0 && (
+        {(lowVials.length > 0 || supply.notices.length > 0 || supply.upcoming || supply.coverage) && (
           <section aria-labelledby="today-supplies" className="su">
             <h2 id="today-supplies">Supplies</h2>
+            {supply.notices.map(item => (
+              <Link key={item.peptide + item.strength} href={`/app/supplies?peptide=${item.peptide}&strength=${item.strength}`} data-testid="supply-warning">
+                <span>{item.name} · {item.need}<small>Runs short {item.date}</small></span>
+                <em>{item.when}</em><ChevronRight aria-hidden />
+              </Link>
+            ))}
             {lowVials.map((vial) => (
-              <Link key={vial.vialId} href="/app/supplies" data-testid="today-low">
+              <Link key={vial.vialId} href={`/app/supplies?vial=${vial.vialId}`} data-testid="today-low">
                 <i className="g xM" aria-hidden />{vial.title}<em>{vial.status}</em><ChevronRight aria-hidden />
               </Link>
             ))}
+            {(supply.upcoming || (!lowVials.length && supply.coverage)) && <p className="en">{supply.upcoming ?? supply.coverage}</p>}
           </section>
         )}
+        {next.length > 0 && <ComingUp items={next} />}
         {view.hasCycles && <p className="en">{ENDED_NOTE}</p>}
       </div>
 

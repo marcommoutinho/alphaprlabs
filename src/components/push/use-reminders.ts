@@ -60,19 +60,24 @@ export const readinessSeen = {
 };
 
 type RememberedDevice = { userId: string; endpoint: string };
-const rememberedDevice = {
-  get(): RememberedDevice | null {
-    try {
-      const value = JSON.parse(localFlag.get(DEVICE_KEY) ?? "null") as Partial<RememberedDevice> | null;
-      return typeof value?.userId === "string" && typeof value.endpoint === "string"
-        ? { userId: value.userId, endpoint: value.endpoint }
-        : null;
-    } catch {
-      return null;
-    }
-  },
-  set: (value: RememberedDevice | null) => localFlag.set(DEVICE_KEY, value ? JSON.stringify(value) : null),
-};
+function deviceMemory(key: string) {
+  return {
+    get(): RememberedDevice | null {
+      try {
+        const value = JSON.parse(localFlag.get(key) ?? "null") as Partial<RememberedDevice> | null;
+        return typeof value?.userId === "string" && typeof value.endpoint === "string"
+          ? { userId: value.userId, endpoint: value.endpoint }
+          : null;
+      } catch {
+        return null;
+      }
+    },
+    set: (value: RememberedDevice | null) => localFlag.set(key, value ? JSON.stringify(value) : null),
+  };
+}
+const rememberedDevice = deviceMemory(DEVICE_KEY);
+export const SUPPLY_DEVICE_KEY = "apl.supply-alerts.device";
+export const rememberedSupplyDevice = deviceMemory(SUPPLY_DEVICE_KEY);
 
 /**
  * R8's "Dose reminders" row: this device has reminders on for `userId` (it
@@ -84,12 +89,17 @@ export function rememberedReminders(userId: string): boolean {
 }
 
 /** This browser's device id, created on first use. */
-function thisDeviceId(): string {
+export function thisDeviceId(): string {
   const existing = localFlag.get(DEVICE_ID_KEY);
   if (existing && /^[0-9a-f-]{36}$/i.test(existing)) return existing;
   const id = crypto.randomUUID();
   localFlag.set(DEVICE_ID_KEY, id);
   return id;
+}
+
+/** Supply opt-in needs a stable device id for revocation on sign-out. */
+export function hasPersistentDeviceId() {
+  return thisDeviceId() === localFlag.get(DEVICE_ID_KEY);
 }
 
 /**
@@ -193,7 +203,7 @@ export function readFacts(): DeviceFacts {
   };
 }
 
-const canUsePush = (facts: DeviceFacts) =>
+export const canUsePush = (facts: DeviceFacts) =>
   facts.pushApi && (facts.standalone || !isAppleMobile(facts.userAgent, facts.maxTouchPoints));
 
 function registerWorker(): Promise<ServiceWorkerRegistration> {
@@ -208,7 +218,7 @@ function sameKey(subscription: PushSubscription, key: Uint8Array): boolean {
 }
 
 /** This device's subscription for our VAPID key, subscribing again if the browser lost it. */
-async function ensureSubscription(vapidPublicKey: string): Promise<PushSubscription> {
+export async function ensureSubscription(vapidPublicKey: string): Promise<PushSubscription> {
   const registration = await registerWorker();
   await navigator.serviceWorker.ready;
   const key = base64UrlToBytes(vapidPublicKey);
@@ -245,7 +255,7 @@ async function forgetRefusedDevice(userId: string, turnOnMark: string | null) {
   rememberedDevice.set(null);
   localFlag.set(FAILURES_KEY, null);
   const subscription = await currentSubscription().catch(() => null);
-  if (unchanged()) await subscription?.unsubscribe().catch(() => undefined);
+  if (unchanged() && !rememberedSupplyDevice.get()) await subscription?.unsubscribe().catch(() => undefined);
 }
 
 export type DeviceState = { facts: DeviceFacts; subscribed: boolean; failed: boolean };
@@ -342,8 +352,10 @@ async function turnOffNow(): Promise<boolean> {
     const subscription = await currentSubscription();
     const endpoint = subscription?.endpoint ?? rememberedDevice.get()?.endpoint ?? null;
     // Always sent with the device id, so the device is marked off even when the endpoint is unknown.
-    if (!(await turnOffDevice({ endpoint, deviceId: thisDeviceId() })).ok) return false;
-    await subscription?.unsubscribe().catch(() => undefined);
+    const result = await turnOffDevice({ endpoint, deviceId: thisDeviceId() });
+    if (!result.ok) return false;
+    // Supply alerts may share the browser transport, never the dose opt-in.
+    if (!result.keepSubscription && !rememberedSupplyDevice.get()) await subscription?.unsubscribe().catch(() => undefined);
     rememberedDevice.set(null);
     localFlag.set(FAILURES_KEY, null);
     return true;
@@ -358,13 +370,15 @@ export function signOutThisDevice(): Promise<"signed-out" | "failed"> {
 
 async function signOutDeviceNow(): Promise<"signed-out" | "failed"> {
   const remembered = rememberedDevice.get();
+  const supply = rememberedSupplyDevice.get();
   const live = await currentSubscription().catch(() => null);
   // Forget the device first so a later sign-in never re-enables it silently.
   rememberedDevice.set(null);
+  rememberedSupplyDevice.set(null);
   let outcome: "signed-out" | "failed";
   try {
     outcome = await signOutDevice({
-      endpoint: live?.endpoint ?? remembered?.endpoint ?? null,
+      endpoint: live?.endpoint ?? remembered?.endpoint ?? supply?.endpoint ?? null,
       deviceId: thisDeviceId(),
       signOut,
       unsubscribe: async () => {
@@ -375,7 +389,10 @@ async function signOutDeviceNow(): Promise<"signed-out" | "failed"> {
   } catch {
     outcome = "failed";
   }
-  if (outcome === "failed") rememberedDevice.set(remembered);
+  if (outcome === "failed") {
+    rememberedDevice.set(remembered);
+    rememberedSupplyDevice.set(supply);
+  }
   return outcome;
 }
 

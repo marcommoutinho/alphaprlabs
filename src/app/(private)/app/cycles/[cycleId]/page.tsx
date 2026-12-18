@@ -2,10 +2,9 @@ import { notFound } from "next/navigation";
 import { CycleDetail } from "@/components/research/cycles/cycle-detail";
 import { requireResearcher } from "@/lib/auth/session";
 import { cycleScreen } from "@/lib/cycles/screens";
-import { getCycle } from "@/lib/cycles/service";
-import { cycleConfirmations } from "@/lib/doses/service";
+import { loadSupplyData } from "@/lib/supplies/planning";
+import { forecastSupply, supplyContext } from "@/lib/supplies/forecast";
 import { peptidesByIds } from "@/lib/library/research";
-import { planMixtures } from "@/lib/mixtures/service";
 import { createClient } from "@/lib/supabase/server";
 
 type Params = Promise<{ cycleId: string }>;
@@ -22,11 +21,16 @@ export default async function CyclePage({ params }: { params: Params }) {
   const { cycleId } = await params;
   const person = await requireResearcher(`/app/cycles/${encodeURIComponent(cycleId)}`);
   const db = await createClient();
-  const cycle = await getCycle(db, cycleId);
+  const data = await loadSupplyData(db, person.id);
+  const cycle = data.cycles.find(c => c.id === cycleId);
   if (!cycle || cycle.ownerId !== person.id) notFound();
 
   const ids = cycle.revisions.flatMap((revision) => revision.plans.map((plan) => plan.peptideId));
-  const [library, confirmations, mixtures] = await Promise.all([peptidesByIds(db, ids), cycleConfirmations(db, cycle.id), planMixtures(db, person.id)]);
+  const library = await peptidesByIds(db, ids);
+  const confirmations = data.confirmations.get(cycle.id) ?? [];
+  const mixtures = new Map(data.mixtures.flatMap(m => m.planIds.map(id => [id, m] as const)));
   const peptides = new Map(library.map((peptide) => [peptide.id, peptide]));
-  return <CycleDetail screen={cycleScreen(cycle, confirmations, peptides, mixtures, new Date())} />;
+  const now = new Date();
+  const forecast = forecastSupply(supplyContext({ ...data, now, peptides, editingCycleId: null }), undefined, cycle.id);
+  return <CycleDetail forecast={forecast} screen={cycleScreen(cycle, confirmations, peptides, mixtures, now)} />;
 }

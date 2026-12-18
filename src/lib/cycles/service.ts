@@ -393,8 +393,9 @@ export async function saveCycleWithMixes(
   revised: readonly RevisedPlan[] | undefined,
   mixes: readonly CycleMix[],
   request: SaveRequest,
+  strengths?: Record<string, string>,
 ): Promise<SaveCycleWithMixesResult> {
-  const { data, error } = await db.rpc("save_cycle_with_mixtures", {
+  const args = {
     p_request_key: request.key,
     p_request_hash: request.hash,
     p_name: cycle.name,
@@ -405,7 +406,10 @@ export async function saveCycleWithMixes(
     p_mixtures: mixesArgument(mixes),
     ...(cycle.templateId ? { p_template_id: cycle.templateId } : {}),
     ...(cycle.cycleId ? { p_cycle_id: cycle.cycleId, p_version: cycle.version ?? undefined } : {}),
-  });
+  };
+  const { data, error } = strengths
+    ? await db.rpc("save_cycle_with_supplies", { ...args, p_strengths: strengths })
+    : await db.rpc("save_cycle_with_mixtures", args);
   if (error) return { kind: MIX_REFUSALS[error.code] ?? REFUSALS[error.code] ?? "error" };
   if (!data) return { kind: "not_found" };
   return { kind: "saved", id: data };

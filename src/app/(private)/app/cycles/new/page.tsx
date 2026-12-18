@@ -5,7 +5,8 @@ import { blankMix, type BuilderMix, builderFromForm, mixFrom, newBuilderPlan, to
 import { timeZoneOptions } from "@/lib/cycles/display";
 import { type CycleForm, type CyclePeptide, DATES_ZONE, formFromTemplate, tomorrowIn } from "@/lib/cycles/rules";
 import { getTemplateForCopy, listCyclePeptides } from "@/lib/cycles/service";
-import { listMixtures } from "@/lib/mixtures/service";
+import { loadSupplyData } from "@/lib/supplies/planning";
+import { supplyContext } from "@/lib/supplies/forecast";
 import { createClient } from "@/lib/supabase/server";
 
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
@@ -31,9 +32,9 @@ export default async function NewCyclePage({ searchParams }: { searchParams: Sea
   const person = await requireResearcher(`/app/cycles/new${query}`);
   const { defaultSyringe } = person.preferences;
   const db = await createClient();
-  const [library, mixtures] = await Promise.all([
+  const [library, data] = await Promise.all([
     listCyclePeptides(db),
-    listMixtures(db, person.id),
+    loadSupplyData(db, person.id),
   ]);
   let peptides: CyclePeptide[] = library;
   // The server renders before it knows the device's zone: day 1 starts as
@@ -43,7 +44,7 @@ export default async function NewCyclePage({ searchParams }: { searchParams: Sea
 
   // The newest saved mix per peptide (listMixtures is newest first).
   const savedMixes: Record<string, BuilderMix> = {};
-  for (const mixture of mixtures) savedMixes[mixture.peptideId] ??= mixFrom(mixture, false);
+  for (const mixture of data.mixtures) savedMixes[mixture.peptideId] ??= mixFrom(mixture, false);
 
   let form = CUSTOM;
   let templateName: string | null = null;
@@ -56,6 +57,7 @@ export default async function NewCyclePage({ searchParams }: { searchParams: Sea
     const known = new Set(peptides.map((peptide) => peptide.id));
     peptides = [...peptides, ...template.peptides.filter((peptide) => !known.has(peptide.id))];
   }
+  const supply = supplyContext({ ...data, now, editingCycleId: null, peptides: new Map(peptides.map(p => [p.id, p])) });
   let initial = builderFromForm(form, start, { mixes: new Map(Object.entries(savedMixes)), syringe: defaultSyringe });
   // R12's "Add to a cycle": that peptide starts checked (one the library offers; anything else is ignored).
   if (peptideId && library.some((peptide) => peptide.id === peptideId && peptide.available)) {
@@ -64,6 +66,7 @@ export default async function NewCyclePage({ searchParams }: { searchParams: Sea
 
   return (
     <CycleBuilder
+      supply={supply}
       initial={initial}
       peptides={peptides}
       zones={timeZoneOptions(["UTC"])}

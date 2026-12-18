@@ -5,8 +5,8 @@ const labels = (items: readonly { label: string }[]) => items.map((item) => item
 
 describe("app shell navigation (Signal)", () => {
   it("Today and Cycles lead the dock and only admins get Business in More", () => {
-    expect(labels(tabsFor("researcher"))).toEqual(["Today", "Cycles", "Progress", "Library", "Me"]);
-    expect(labels(tabsFor("admin"))).toEqual(["Today", "Cycles", "Progress", "Library", "Me", "Business"]);
+    expect(labels(tabsFor("researcher"))).toEqual(["Today", "Cycles", "Progress", "Library", "Vials and supplies", "Supply alerts", "Me"]);
+    expect(labels(tabsFor("admin"))).toEqual(["Today", "Cycles", "Progress", "Library", "Vials and supplies", "Supply alerts", "Me", "Business"]);
   });
 
   it("provides five destinations inside Business", () => {
@@ -23,6 +23,8 @@ describe("app shell navigation (Signal)", () => {
       progress: "/app/progress",
       business: "/admin/business",
       me: "/app/me",
+      supplies: "/app/supplies",
+      "supply-alerts": "/app/supplies/alerts",
       library: "/app/library",
       overview: "/admin/business",
       stock: "/admin/inventory",
@@ -38,7 +40,9 @@ describe("app shell navigation (Signal)", () => {
     expect(activeKey(researcher, "/app/cycles/abc/edit")).toBe("cycles");
     expect(activeKey(researcher, "/app/calculator")).toBe("cycles");
     expect(activeKey(researcher, "/app/library/peptides/x")).toBe("library");
-    for (const path of ["/app/me", "/app/notifications", "/app/supplies", "/app/supplements"]) {
+    expect(activeKey(researcher, "/app/supplies")).toBe("supplies");
+    expect(activeKey(researcher, "/app/supplies/alerts")).toBe("supply-alerts");
+    for (const path of ["/app/me", "/app/notifications", "/app/supplements"]) {
       expect(activeKey(researcher, path)).toBe("me");
     }
     expect(activeKey(researcher, "/app/todays")).toBeNull();

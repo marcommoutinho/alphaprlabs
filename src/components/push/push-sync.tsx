@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { REMINDERS_READINESS_PATH } from "@/lib/auth/paths";
 import { promptsOnLaunch } from "@/lib/push/readiness";
+import { syncSupplyAlerts } from "./use-supply-alerts";
 import { captureInstallPrompt, onForeground, readinessSeen, syncThisDevice } from "./use-reminders";
 
 /**
@@ -21,14 +22,16 @@ export function PushSync({ userId, vapidPublicKey }: { userId: string; vapidPubl
 
   useEffect(() => {
     let live = true;
-    const check = () =>
-      syncThisDevice(userId, vapidPublicKey).then((state) => {
+    const check = () => {
+      void syncSupplyAlerts(userId, vapidPublicKey);
+      return syncThisDevice(userId, vapidPublicKey).then((state) => {
         if (!state) return; // skipped: turning off or signing out
         if (live && promptsOnLaunch(state.facts, { subscribed: state.subscribed, seen: readinessSeen.get() })) {
           readinessSeen.mark();
           router.replace(REMINDERS_READINESS_PATH);
         }
       });
+    };
     captureInstallPrompt();
     void check();
     const stop = onForeground(() => void check());

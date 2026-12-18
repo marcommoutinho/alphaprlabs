@@ -26,6 +26,7 @@ export const ROUTE_SKELETONS: Readonly<Record<string, ComponentType>> = {
   progress: ProgressLoading,
   library: LibraryLoading,
   supplies: SuppliesLoading,
+  "supply-alerts": SuppliesLoading,
   me: MeLoading,
   business: OverviewSkeleton,
   overview: OverviewSkeleton,

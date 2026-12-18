@@ -357,9 +357,10 @@ describe("the mix", () => {
     expect(exactSyringes({ vialMg: "", liquidMl: "3", syringe: 100 }, "0.25")).toEqual([]);
   });
 
-  it("a half-filled or impossible mix is an issue", () => {
+  it("allows a standalone vial size but rejects an impossible mixture", () => {
     expect(mixIssues(plan(), "BPC-157")).toEqual([]);
-    expect(mixIssues(plan({ ...blankMix(), vialMg: "10" }), "BPC-157")).toEqual(["BPC-157: enter the BAC water in mL, or leave the mix empty."]);
+    expect(mixIssues(plan({ ...blankMix(), vialMg: "10" }), "BPC-157")).toEqual([]);
+    expect(mixIssues(plan({ ...blankMix(), vialMg: "-1" }), "BPC-157")).toHaveLength(1);
     expect(mixIssues(plan({ ...blankMix(), vialMg: "0", liquidMl: "5000" }), "BPC-157")).toEqual([
       "BPC-157: enter the vial strength in mg, or leave the mix empty.",
       "BPC-157: liquid added can be up to 1,000 mL.",

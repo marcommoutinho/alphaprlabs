@@ -2,7 +2,7 @@
 
 import { ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { setTrackingAction } from "@/app/(private)/app/supplies/actions";
+import { openNextAction, setTrackingAction } from "@/app/(private)/app/supplies/actions";
 import { lowCounter, useNavCount } from "@/components/alpha/shell/nav-counts";
 import Link from "@/components/alpha/link";
 import { Button } from "@/components/alpha/button";
@@ -11,12 +11,19 @@ import type { SuppliesView, UnopenedGroup } from "@/lib/supplies/view";
 import { cn } from "@/lib/utils";
 import { SUPPLIES_MAIN, SuppliesHeader, TrackingNote, TrackingOff, useSheetAction } from "./supplies-shared";
 import { AddVialSheet, UnopenedSheet, VialSheet } from "./vial-sheets";
+import type { SupplyForecast } from "@/lib/supplies/forecast";
+import { shortDate } from "@/lib/alpha/format";
+import { AddSpare } from "./add-spare";
+import "./supply-warnings.css";
 import { vialName } from "@/lib/supplies/name";
 
 /** The strip selects a vial without mutating it. Details, corrections and history
  * stay in the existing sheet, including the confirmation before finishing. */
-export function VialsScreen({ view, initialVial }: { view: SuppliesView; initialVial: string | null }) {
+export function VialsScreen({ view, initialVial, initialShortage, forecast, coverage, leadDays }: {
+  view: SuppliesView; initialVial: string | null; initialShortage: string | null; forecast: SupplyForecast; coverage: string | null; leadDays: number;
+}) {
   const tracking = useSheetAction(setTrackingAction);
+  const swap = useSheetAction(openNextAction);
   const [selectedId, select] = useState(initialVial);
   const [finish, setFinish] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -24,6 +31,17 @@ export function VialsScreen({ view, initialVial }: { view: SuppliesView; initial
   const [group, setGroup] = useState<UnopenedGroup | null>(null);
   const all = [...view.inUse, ...view.unopened.flatMap((g) => g.vials), ...view.finished];
   const selected = all.find((v) => v.id === selectedId) ?? all[0];
+  const shortages = forecast.rows.filter(r => r.firstUncovered && r.additionalVials)
+    .sort((a,b) => a.firstUncovered!.localeCompare(b.firstUncovered!));
+  const [attention, setAttention] = useState(initialShortage);
+  const keyOf = (r: SupplyForecast["rows"][number]) => r.peptideId + ":" + r.strengthMg;
+  const focus = shortages.find(r => keyOf(r) === attention);
+  const low = view.inUse.flatMap(v => {
+    if (!v.mixtureId || !(v.tag === "Low" || v.tag === "Empty")) return [];
+    const spare = view.unopened.find(g => g.peptideId === v.peptideId && g.strengthMg === v.strengthMg);
+    return spare ? [{ current: v, group: spare }] : [];
+  });
+  const next = low.find(x => x.current.id === selected?.id)?.group.vials[0];
   const selectedVial = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const button = selectedVial.current;
@@ -64,6 +82,25 @@ export function VialsScreen({ view, initialVial }: { view: SuppliesView; initial
         />
       ) : (
         <>
+          {shortages.map(r => (
+            <button type="button" className="wn" key={keyOf(r)} aria-expanded={attention === keyOf(r)}
+              data-testid="supply-shortage" onClick={() => {
+                setAttention(attention === keyOf(r) ? null : keyOf(r));
+                const vial = all.find(v => v.open && v.peptideId === r.peptideId && v.strengthMg === r.strengthMg);
+                if (vial) select(vial.id);
+              }}>
+              <span className="nm"><b>{r.name} · {r.additionalVials} more {r.additionalVials === 1 ? "vial" : "vials"}</b>
+                <small>{r.strengthMg} mg · Runs short {shortDate(r.firstUncovered!)}</small></span><ChevronRight aria-hidden />
+            </button>
+          ))}
+          {focus && <AddSpare row={focus} onAdded={() => setAttention(null)} />}
+          {!shortages.length && low.map(({ current, group }) => (
+            <button type="button" className="wn q" key={current.id} onClick={() => select(current.id)}>
+              <span className="nm"><b>{current.peptideName} · open the next vial</b>
+                <small>{group.vials.length} unopened on hand</small></span><ChevronRight aria-hidden />
+            </button>
+          ))}
+          {coverage && !view.lowCount && <p className="zld" data-testid="supply-coverage">{coverage}</p>}
           {selected ? (
             <>
               <div className="zv" role="group" aria-label="Vials">
@@ -121,6 +158,13 @@ export function VialsScreen({ view, initialVial }: { view: SuppliesView; initial
                     </small>
                   ) : null}
                 </button>
+                {next && selected.mixtureId && (
+                  <button className="zx" type="button" disabled={swap.pending}
+                    onClick={() => swap.run({ id: selected.id, next: next.id, mixture: selected.mixtureId!, remaining: selected.remainingMg },
+                      () => select(next.id))}>
+                    {swap.pending ? "Opening…" : "Open next vial"}
+                  </button>
+                )}
                 <div className="zab">
                   <button type="button" className="zx q" onClick={() => openDetails(selected.id, selected.open)}>
                     {selected.open ? "Finish" : "Reopen"}
@@ -194,6 +238,12 @@ export function VialsScreen({ view, initialVial }: { view: SuppliesView; initial
           {tracking.error}
         </p>
       ) : null}
+      <div className="zl mt-4">
+        <Link href="/app/supplies/alerts" className="zr">
+          <span className="nm"><b>Supply alerts</b></span>
+          <span className="v">{leadDays} {leadDays === 1 ? "day" : "days"} ahead</span><ChevronRight aria-hidden />
+        </Link>
+      </div>
       <TrackingNote note={[SUPPLIES_INTRO, NEVER_ADDS].join(" ")} />
       <AddVialSheet open={adding} view={view} onAdded={select} onClose={() => setAdding(false)} />
       <UnopenedSheet
