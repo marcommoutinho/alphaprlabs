@@ -306,6 +306,7 @@ test("a cycle's peptide keeps its saved mix syringe in the builder, whatever the
   await openMe(page, me.email);
   await choose(page, "pref-syringe", "Default syringe", /^50-unit/);
   await page.goto(`${APP_ORIGIN}/app/cycles/${cycleId}/edit`);
-  await page.locator(".zbp").first().getByText("Vial calculator").click();
+  await page.getByTestId("edit-plan").first().click();
+  await page.getByText("Vial calculator", { exact: true }).click();
   await expect(page.getByRole("group", { name: "Syringe (units)" }).getByRole("button", { name: "100" })).toHaveAttribute("aria-pressed", "true");
 });

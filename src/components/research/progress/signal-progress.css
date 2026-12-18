@@ -1,0 +1,33 @@
+/* Signal — Progress, scoped to the researcher's chart and check-in list. */
+.signal-progress .kk { white-space: normal; flex-wrap: wrap; row-gap: 2px; }
+.signal-progress .check-action { white-space: normal; }
+.signal-progress .zq.f a { display: grid; place-items: center; }
+.signal-progress .ln { display: grid; grid-template-columns: 96px 1fr; gap: 10px; align-items: center; min-height: 22px; font-size: 12px; color: var(--fg2); font-weight: 600; }
+.signal-progress .ln span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.signal-progress .ticks { position: relative; height: 12px; display: block; }
+.signal-progress .ticks i { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1.5px; background: var(--fg); }
+.signal-progress .ticks .xM { background: none; border: 1px solid var(--miss); }
+.signal-progress .ticks :is(.xD, .xN) { background: none; border: 1px solid var(--acc); }
+.signal-progress .ticks .xF { background: none; border: 1px solid var(--fut); }
+.signal-progress .ticks .xS { background: none; border: 1px dotted var(--fg3); }
+.signal-progress .ax { display: flex; justify-content: space-between; font-size: 12px; color: var(--fg2); margin-top: 6px; }
+.signal-progress .ck + .ck { border-top: 1px solid var(--line); }
+.signal-progress .ck { padding: 10px 0; }
+.signal-progress .ck > button { display: block; width: 100%; text-align: left; }
+.signal-progress .ck .r { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.signal-progress .ck b { font-size: 15px; font-weight: 600; flex: 1; }
+.signal-progress .ck .dg { gap: 5px; flex-wrap: wrap; max-width: 32%; }
+.signal-progress .ck .f { font-size: 13px; color: var(--fg2); }
+.signal-progress .ck p, .signal-progress .ck span.x { font-size: 13px; line-height: 1.45; color: var(--fg2); }
+.signal-progress .ck span.x { display: block; color: var(--miss); font-weight: 600; }
+
+.signal-progress .cmp { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 13px; }
+.signal-progress .cmp th { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--fg3); text-align: right; padding: 4px 0; }
+.signal-progress .cmp :is(th, td):first-child { text-align: left; }
+.signal-progress .cmp td { padding: 7px 0; border-top: 1px dashed var(--line); text-align: right; color: var(--fg2); vertical-align: top; }
+.signal-progress .cmp td:first-child { font-weight: 600; color: var(--fg); padding-right: 8px; overflow-wrap: anywhere; }
+.signal-progress .cmp :is(th, td):not(:first-child) { padding-left: 10px; white-space: nowrap; }
+.signal-progress .cmp .x td:last-child { color: var(--miss); font-weight: 700; }
+.signal-progress .cmp small { display: block; font-size: 12px; color: var(--fg3); font-weight: 400; }
+/* Preserve every digit of unusually long records without widening the phone. */
+.signal-progress .cmp td:not(:first-child) span { display: inline-block; max-width: min(22vw, 94px); white-space: normal; overflow-wrap: anywhere; }

@@ -1,0 +1,99 @@
+/* Signal Today. The base dial and day review live in alpha/signal.css. */
+.signal-today .ob-r h2.lg{font-size:clamp(22px,6.8cqw,28px);line-height:1.15;text-wrap:balance}
+.signal-today .ob-r h2 button{font-weight:inherit;letter-spacing:inherit;line-height:inherit}
+.signal-today{overflow-x:clip}
+.signal-today .ob-n.cl .ob-b{left:15px;top:15px;width:16px;height:16px}
+.signal-today .ob-n.cl .ob-b svg{width:10px;height:10px}
+.signal-today .ob-n.cl.xN .ob-b,.signal-today .ob-n.cl.xS .ob-b{background:var(--bg)}
+.signal-today .ob-n.lb{pointer-events:none}
+.signal-today .ob-n.lb .ob-t{bottom:46px;width:max-content;max-width:104px}
+.signal-today .ob-n.lb .ob-t b{font-size:12px}
+.signal-today .ob-n.lb.mid .ob-t{bottom:auto;top:47px}
+.signal-today .ob-n.lb.nr .ob-t small{display:none}
+.signal-today .ob-u p{font-size:12px;margin-top:3px}
+.signal-today .ob-u a{text-decoration:underline;text-underline-offset:3px;color:var(--fg2)}
+.signal-today .ob-u .lo{color:var(--miss);font-weight:600;text-decoration:none}
+.signal-today button.ob-hub.un{background:var(--bg);color:var(--fg);box-shadow:inset 0 0 0 1px var(--fut),0 0 0 5px var(--bg),0 0 0 6px var(--fut)}
+.signal-today .settled .ob-hub,.signal-today .settled .ob-sd,.signal-today .settled .ob-r>*{animation:none}
+@media (prefers-reduced-motion:no-preference){.signal-today .ob-r.sw{animation:o2-in .32s both}}
+@keyframes o2-in{from{opacity:0}}
+.signal-today .tl{margin:14px 12px 0}
+.signal-today .tl .kk{justify-content:space-between;padding:0 10px 6px}
+.signal-today .tl-r{display:grid;grid-template-columns:56px 10px minmax(0,1fr) auto;align-items:center;gap:10px;width:100%;min-height:46px;padding:4px 10px;border-radius:14px;text-align:left}
+.signal-today .tl-r time{font-size:12px;font-weight:500;color:var(--fg3);white-space:nowrap}
+.signal-today .tl-r.xD time{color:var(--acc);font-weight:600}
+.signal-today .tl-r b{font-size:15px;font-weight:600;line-height:1.2;overflow-wrap:break-word}
+.signal-today .tl-r b small{display:block;font-size:11px;font-weight:400;color:var(--fg3);margin-top:1px;white-space:nowrap;letter-spacing:-.02em;word-spacing:0}
+.signal-today .tl-r.sp b small{white-space:normal}
+.signal-today .tl-r{row-gap:0!important}
+.signal-today .tl-r:has(.tl-s){padding-block:7px}
+.signal-today .tl-r .tl-s{grid-column:3/-1;grid-row:2;font-size:11px;color:var(--fg3);margin-top:1px}
+.signal-today .tl-r .tl-b{flex:none}
+.signal-today .tl-r em{font-style:normal;font-size:12.5px;color:var(--fg2);text-align:right;white-space:nowrap;display:flex;align-items:center;gap:4px}
+.signal-today .tl-r em small{display:block;font-size:11px;color:var(--fg3)}
+.signal-today .tl-r em svg{width:14px;height:14px;color:var(--fg3)}
+.signal-today .tl-r.xL b{color:var(--fg2)}
+.signal-today .tl-r.xS b,.signal-today .tl-r.xS em{color:var(--fg3)}
+.signal-today .tl-r[aria-pressed=true]{background:var(--sunk);box-shadow:inset 0 0 0 1px var(--line)}
+.signal-today .tl-r[aria-pressed=true] b{color:var(--fg)}
+.signal-today .tl-r .pi{width:14px;height:14px;margin-left:-2px;color:var(--fg3)}
+.signal-today .tl-b{height:40px;padding:0 16px;border-radius:20px;font-size:13px;font-weight:600;background:var(--sunk);box-shadow:inset 0 0 0 1px var(--line)}
+.signal-today .open.o2o{margin:12px 22px 0}
+.signal-today .open.o2o .od{border-top:0;border-bottom:1px solid var(--line)}
+.signal-today .open.o2o .od header b{display:flex;align-items:center;gap:8px;white-space:nowrap}
+.signal-today .open.o2o .bday[data-openx]{width:38px;padding:0;justify-content:center}
+.signal-today .open.o2o .bday[aria-expanded=true] svg{transform:rotate(180deg)}
+.signal-today .open.o2o .od header b i{font-style:normal;color:var(--onmiss);background:var(--miss);min-width:20px;height:20px;border-radius:10px;display:inline-grid;place-items:center;font-size:12px;padding:0 6px}
+.signal-today .open.o2o .bday{height:38px;display:inline-flex;align-items:center;gap:4px;white-space:nowrap;flex:none}
+@container (max-width:360px){.signal-today .open.o2o .dg{display:none}}
+.signal-today .open.o2o .bday svg{width:14px;height:14px}
+.signal-today .below{margin:16px 12px 0;display:flex;flex-direction:column;gap:14px}
+.signal-today .nt{border-radius:14px;background:var(--low-tint);padding:12px 16px;font-size:14px;font-weight:500;line-height:1.4}
+.signal-today .ci{border-radius:24px;border:1px solid var(--line);background:var(--surf);padding:14px 16px}
+.signal-today .ci>div{display:flex;align-items:baseline;justify-content:space-between}
+.signal-today .ci h2{font-size:16px;font-weight:600}
+.signal-today .ci span{font-size:12px;font-weight:500;color:var(--fg3)}
+.signal-today .ci ol{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:10px}
+.signal-today .ci ol button{width:100%;height:58px;border-radius:14px;background:var(--sunk);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.signal-today .ci ol button b{font-size:18px;font-weight:600}
+.signal-today .ci ol button span{font-size:12px;font-weight:400;color:var(--fg2)}
+.signal-today .cu h2,.signal-today .su h2{font-size:11px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--fg2);padding:0 10px 8px}
+.signal-today .cu-h{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 10px 8px}
+.signal-today .cu-h h2{padding:0}
+.signal-today .cu-c{display:grid;grid-template-columns:auto minmax(0,1fr) auto;column-gap:12px;border-radius:24px;border:1px solid var(--line);background:var(--surf);overflow:hidden}
+.signal-today .cu-r{display:grid;grid-template-columns:subgrid;grid-column:1/-1;align-items:baseline;align-content:center;padding:6px 16px;text-align:left}
+.signal-today .cu-item:first-child .cu-r{min-height:48px;padding-block:9px}
+.signal-today .cu-item:last-child:not(:first-child) .cu-r{padding-bottom:12px}
+.signal-today .cu-r.gs{border-top:1px solid var(--line);padding-block:9px}
+.signal-today .cu-r time{font-size:13px;font-weight:600;line-height:1.3;white-space:nowrap}
+.signal-today .cu-r b{font-size:14px;font-weight:600;line-height:1.3;overflow-wrap:break-word}
+.signal-today .cu-r :is(time,b) small{display:block;margin-top:2px;font-size:11.5px;font-weight:400;color:var(--fg3);white-space:normal}
+.signal-today .cu-r em{align-self:center;font-style:normal;font-size:12.5px;font-weight:500;color:var(--fg3);display:flex;align-items:center;gap:6px;white-space:nowrap}
+.signal-today .cu-r em svg{width:16px;height:16px}
+.signal-today .cu-r[aria-expanded=true] em svg{transform:rotate(180deg)}
+.signal-today .su a{display:flex;align-items:center;gap:12px;min-height:52px;padding:0 16px;border-radius:18px;background:var(--low-tint);font-size:14px;font-weight:600}
+.signal-today .su a em{margin-left:auto;font-style:normal;color:var(--miss);font-size:13px}
+.signal-today .su a svg{width:16px;height:16px;color:var(--fg3)}
+.signal-today .en{font-size:13px;line-height:1.45;color:var(--fg3);padding:0 10px}
+
+/* Keep the selected mark tappable when hit areas overlap. */
+.signal-today .ob-n.on{z-index:1}
+.signal-today .tl-r b,.signal-today .cu-r b,.signal-today .su a,.signal-today .ob-u{overflow-wrap:anywhere;min-width:0}
+.signal-today .open.o2o .od header b{min-width:0}
+.signal-today .open.o2o .od header .dg{flex-shrink:1}
+.signal-today .open.o2o .od header .dg .g{flex-shrink:0}
+.signal-today .stock{display:block;color:var(--miss);font-weight:600;font-size:12px;padding:0 10px 6px;overflow-wrap:anywhere}
+.signal-today .cu-item{display:contents}
+.signal-today .cu-item .stock{grid-column:1/-1;padding:0 16px 10px}
+.signal-today .su a+a{margin-top:8px}
+.signal-today .su a :is(i,svg){flex-shrink:0}
+.signal-today .tl-r.sp button:not(.tl-b){min-width:0}
+.signal-today .tl-r.sp em{white-space:normal;max-width:82px}
+.signal-today .cu-r:focus-visible{outline-offset:-3px}
+@container (max-width:360px){
+  .signal-today .tl-r{grid-template-columns:54px 10px minmax(0,1fr) auto;gap:0 8px}
+  .signal-today .tl-r time{font-size:11px}
+  .signal-today .tl-r b{font-size:14px}
+  .signal-today .tl-r em{font-size:12px}
+  .signal-today .tl-r em svg{display:none}
+}

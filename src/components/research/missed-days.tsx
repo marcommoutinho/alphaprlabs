@@ -1,6 +1,7 @@
 "use client";
 
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
+import { ChevronDown } from "lucide-react";
 import { unstable_rethrow } from "next/navigation";
 import { skipDayAction, undoDayAction } from "@/app/(private)/app/today/actions";
 import { Button } from "@/components/alpha/button";
@@ -32,6 +33,7 @@ type Props = {
 };
 
 export function MissedDays({ open, kept, review, onReview, onSkip, onLog, busy, doseDisabled, requestKey, dropKey }: Props) {
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const groups = new Map<string, TodayDose[]>();
   for (const item of open) {
     const day = groups.get(item.localDate) ?? [];
@@ -77,8 +79,8 @@ export function MissedDays({ open, kept, review, onReview, onSkip, onLog, busy, 
   }
 
   return <>
-    {open.length > 0 && <section className="open" aria-label="Overdue">
-      <h2>Open <b>{open.length}</b></h2>
+    {open.length > 0 && <section className="open o2o" aria-label="Overdue">
+      <h2 className="sr-only">Open {open.length}</h2>
       {Array.from(groups, ([date, entries]) => (
         <div className="od" key={date}>
           <header>
@@ -86,9 +88,15 @@ export function MissedDays({ open, kept, review, onReview, onSkip, onLog, busy, 
               {kept[date]?.map((entry) => <i key={entry.key} className={entry.state === "taken" ? "g xL" : "g xS"} />)}
               {entries.map((entry) => <i key={entry.key} className="g xM" />)}
             </span>
-            <b>{shortDate(date)}</b>
+            <b>{shortDate(date)} <i>{entries.length}</i></b>
             {entries.length > 1 && <button className="bday" disabled={busy || pending} onClick={() => onReview(date)}>Skip day…</button>}
+            <button type="button" className="bday" data-openx aria-expanded={!!expanded[date]}
+              aria-label={shortDate(date) + " · " + entries.length + " open"} aria-controls={"open-" + date}
+              onClick={() => setExpanded((before) => ({ ...before, [date]: !before[date] }))}>
+              <ChevronDown aria-hidden />
+            </button>
           </header>
+          <div id={"open-" + date} hidden={!expanded[date]}>
           {entries.map((item) => (
             <div className="or" data-testid="today-overdue" key={item.key}>
               <div className="nm">
@@ -101,6 +109,7 @@ export function MissedDays({ open, kept, review, onReview, onSkip, onLog, busy, 
                 aria-label={`Log ${item.peptideName}, ${shortDate(date)}`} onClick={() => onLog(item)}>Log</button>
             </div>
           ))}
+          </div>
         </div>
       ))}
     </section>}

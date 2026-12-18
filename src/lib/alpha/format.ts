@@ -82,6 +82,12 @@ export function inMassUnit(mg: string, unit: MassUnit): string {
   return plain(unit === "mcg" ? value.times(THOUSAND) : value);
 }
 
+/** Normalize to display units with every stored decimal place intact. */
+export function exactAmount(mg: string): string {
+  const unit = massUnit(mg);
+  return `${inMassUnit(mg, unit)} ${unit}`;
+}
+
 /** Input text in `unit` as mg, exact ("250" mcg → "0.25"); text that is not a decimal comes back as typed (the form refuses it). */
 export function mgFromUnit(text: string, unit: MassUnit): string {
   const value = parseDecimal(text);

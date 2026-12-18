@@ -1,9 +1,17 @@
 // Seeds for the Today journeys (tests/e2e/today*.spec.ts). No server-only
 // imports: Playwright specs use it.
+import type { Page } from "@playwright/test";
 import { createCycle, interval, plan, tag, weekdays } from "./cycles";
 import { d, NOON } from "./noon";
-import { ensureAccount, ok, serviceClient, signedInClient, uniqueEmail } from "./local-supabase";
+import { ensureAccount, hydrated, ok, serviceClient, signedInClient, uniqueEmail } from "./local-supabase";
 import { psql } from "./psql";
+
+/** Reveal the missed day containing a particular occurrence. */
+export async function revealOverdue(page: Page, name: string) {
+  const day = page.locator(".od").filter({ has: page.getByTestId("today-overdue").filter({ hasText: name }) });
+  const toggle = await hydrated(day.locator("[data-openx]"));
+  if (await toggle.getAttribute("aria-expanded") === "false") await toggle.click();
+}
 
 /**
  * Records a mixture seeded a moment ago (its versions and plan links) as

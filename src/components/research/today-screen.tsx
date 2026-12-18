@@ -3,7 +3,7 @@
 import { isOnline } from "@/components/alpha/online";
 import Link from "@/components/alpha/link";
 import { unstable_rethrow, usePathname, useRouter } from "next/navigation";
-import { Pill } from "lucide-react";
+import { ChevronDown, ChevronRight, Pill } from "lucide-react";
 import { useEffect, useRef, useState, useTransition } from "react";
 import {
   confirmDoseAction,
@@ -15,15 +15,15 @@ import {
 import { Button } from "@/components/alpha/button";
 import { TodayDial } from "./today-dial";
 import { MissedDays, type DayReview } from "./missed-days";
-import { StatusRow } from "@/components/alpha/list";
-import { StateGlyph, type GlyphState } from "@/components/alpha/state-glyph";
+import { doseStatus, focusedDose, type Selection } from "./today-arc";
+import "./today-density.css";
 import { lowCounter, useNavCount } from "@/components/alpha/shell/nav-counts";
 import { useAlphaToast } from "@/components/alpha/toast";
 import { useRefreshWait } from "@/components/alpha/use-refresh-wait";
 import { SAVE_FAILED_MESSAGE } from "@/lib/app/save";
 import { AppBadge } from "@/components/push/app-badge";
-import { clock12, massLabel, untilLabel, wallWhen } from "@/lib/alpha/format";
-import { dayRail, type RailEntry } from "@/lib/doses/board";
+import { clock12, massLabel, shortDate, untilLabel } from "@/lib/alpha/format";
+import { dayRail } from "@/lib/doses/board";
 import {
   ALREADY_SKIPPED,
   DOSE_ALREADY_TAKEN,
@@ -65,7 +65,7 @@ type Busy = { key: string; kind: "confirm" | "skip" } | null;
 type Save = { key: string; kind: "confirm" | "skip"; run: () => Promise<void> };
 
 /**
- * A one-tap Taken (the Now block, the Schedule, T) or Mark skipped, shown at
+ * A one-tap Taken (the dial or T) or Mark skipped, shown at
  * once while it is saved in the background: the tick, or the overdue row
  * gone. It stays until the server has answered and the page from the server
  * shows it too (a refreshed page that stalls leaves it shown: it was saved).
@@ -189,6 +189,29 @@ export function TodayScreen({ view, supplements, lowVials, checkIn, defaultSyrin
   const [, startTransition] = useTransition();
   const confirmKeys = useRequestKeys();
   const skipKeys = useRequestKeys();
+  // Undo is possible only for this session's successful saves. Historical
+  // records have no undo handle, and the server enforces a one-minute window.
+  const [recent, setRecent] = useState<ReadonlyMap<string, string>>(new Map());
+  const [undoing, setUndoing] = useState<ReadonlySet<string>>(new Set());
+  const expiry = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  useEffect(() => {
+    const timers = expiry.current;
+    return () => timers.forEach((timer) => clearTimeout(timer));
+  }, []);
+  function forget(key: string) {
+    clearTimeout(expiry.current.get(key));
+    expiry.current.delete(key);
+    setRecent((before) => {
+      const entries = new Map(before);
+      entries.delete(key);
+      return entries;
+    });
+  }
+  function remember(key: string, id: string) {
+    clearTimeout(expiry.current.get(key));
+    expiry.current.set(key, setTimeout(() => forget(key), 60_000));
+    setRecent((before) => new Map(before).set(key, id));
+  }
 
   useEffect(() => rememberLoaded(view.renderedAt, view.timeZone), [view.renderedAt, view.timeZone]);
 
@@ -305,7 +328,8 @@ export function TodayScreen({ view, supplements, lowVials, checkIn, defaultSyrin
 
   /** Undo a Taken or a skip just recorded (the toast's action): undo_dose, with its own request key. */
   const undo = (entryId: string, detail: DoseDetail) => {
-    if (!isOnline()) return; // offline: the toast's Undo waits for the connection; nothing is sent
+    if (!isOnline() || undoing.has(entryId)) return; // offline: the toast's Undo waits for the connection; nothing is sent
+    setUndoing((before) => new Set(before).add(entryId));
     startTransition(async () => {
       let result;
       try {
@@ -314,8 +338,15 @@ export function TodayScreen({ view, supplements, lowVials, checkIn, defaultSyrin
         unstable_rethrow(error);
         toast.error({ message: UNDO_FAILED });
         return;
+      } finally {
+        setUndoing((before) => {
+          const pending = new Set(before);
+          pending.delete(entryId);
+          return pending;
+        });
       }
       if (result.outcome === "undone") {
+        forget(detail.key);
         // The dose is open again: a new Taken or Skip is a new request.
         confirmKeys.drop(detail.key);
         skipKeys.drop(detail.key);
@@ -385,6 +416,7 @@ export function TodayScreen({ view, supplements, lowVials, checkIn, defaultSyrin
           }
           if (result.outcome === "recorded" && result.actualAt && result.doseId) {
             const doseId = result.doseId;
+            remember(detail.key, doseId);
             const at = clock12(wallOf(result.actualAt, detail.timeZone).slice(11, 16));
             const logged = loggedToast(detail.peptideName, massLabel(result.amountMg ?? submission.amount), at);
             const message = result.discrepancyVial
@@ -452,6 +484,7 @@ export function TodayScreen({ view, supplements, lowVials, checkIn, defaultSyrin
         }
         if (result.outcome === "skipped" && result.skipId) {
           const skipId = result.skipId;
+          remember(detail.key, skipId);
           toast.success({
             message: skippedToast(detail.peptideName, clock12(detail.planned.slice(11, 16))),
             action: { label: "Undo", onAction: () => undo(skipId, detail) },
@@ -491,11 +524,19 @@ export function TodayScreen({ view, supplements, lowVials, checkIn, defaultSyrin
 
   // The doses as shown: the page's, with one-tap entries it doesn't show yet (Shown).
   const items = withShown(view.items, shown);
-  const [selection, select] = useState<string | null>(null);
+  const [selection, select] = useState<Selection | null>(null);
   const [review, setReview] = useState<DayReview | null>(null);
-  const nowItem = items.find((item) => item.key === selection && (item.kind === "open" || item.state === "due"))
-    ?? items.find((item) => item.state === "due" && item.kind === "today");
-  const canTakeNow = nowItem?.kind === "today";
+  // A transition from due to taken/skipped releases focus to the next dose.
+  // Explicitly selecting that settled occurrence still opens its own record.
+  const nowItem = focusedDose(items, selection, !!view.pausedCycle);
+  const undoId = nowItem && recent.get(nowItem.key);
+  const canTakeNow = nowItem?.kind === "today" && nowItem.state === "due";
+  function pickFromSchedule(item: TodayDose) {
+    if (item.key === nowItem?.key) return openSheet(item.key);
+    select({ key: item.key, state: item.state });
+    const motion = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    document.getElementById("today-focus")?.scrollIntoView({ block: "start", behavior: motion ? "smooth" : "instant" });
+  }
   const sheetOpen = sheetKey !== null || checkInOpen || supplementSheet !== null || review !== null;
 
   // T logs the currently selected dose on a keyboard.
@@ -526,7 +567,7 @@ export function TodayScreen({ view, supplements, lowVials, checkIn, defaultSyrin
   const next = items.filter((item) => item.kind === "next");
   const sheetDetail = sheetKey ? (view.doses[sheetKey] ?? null) : null;
   // A dose's controls wait while it is being saved (or a supplement is); the other doses' stay usable.
-  const doseDisabled = (key: string) => pendingOf(key) !== null || supplement.pending;
+  const doseDisabled = (key: string) => pendingOf(key) !== null || supplement.pending || undoing.has(recent.get(key) ?? "");
   const anySaving = busy !== null || queued.length > 0 || reopens.length > 0;
 
   const reviewDay = (date: string | null) => {
@@ -538,7 +579,8 @@ export function TodayScreen({ view, supplements, lowVials, checkIn, defaultSyrin
       <AppBadge count={view.badge} />
       <h1 className="sr-only">Today</h1>
       <TodayDial view={view} items={items} nowMs={nowMs} disabled={doseDisabled}
-        selected={selection} onSelect={select} onOpen={openSheet} onReview={reviewDay}
+        current={nowItem} onSelect={(item) => select({ key: item.key, state: item.state })} onOpen={openSheet} onReview={reviewDay}
+        onUndo={nowItem && undoId ? () => undo(undoId, view.doses[nowItem.key]) : undefined}
         onLog={(item) => item.kind === "open" ? openSheet(item.key) : quick(item.key)}
         onSkip={(item) => skip(view.doses[item.key], false)}
       />
@@ -548,81 +590,49 @@ export function TodayScreen({ view, supplements, lowVials, checkIn, defaultSyrin
         onLog={(item) => openSheet(item.key)} onSkip={(item) => skip(view.doses[item.key], false)}
       />
 
-      {view.requested?.notice ? (
-        <p role="status" className="mx-3 mt-4 rounded-[14px] bg-low-tint px-4 py-3 text-[14px] font-medium">
-          {view.requested.notice}
-        </p>
-      ) : null}
+      {rail.length > 0 && (
+        <section className="tl">
+          <div className="kk">
+            <h2 id="today-schedule"><span>Schedule</span></h2>
+            <time dateTime={view.today}>{rail.length} today</time>
+          </div>
+          <ol aria-labelledby="today-schedule">
+            {rail.map((entry, index) => {
+              const repeat = entry.time === rail[index - 1]?.time;
+              return entry.type === "dose" ? (
+                <DoseRow key={entry.key} dose={entry.dose} nowMs={nowMs} repeat={repeat}
+                  selected={entry.dose.key === nowItem?.key}
+                  disabled={doseDisabled(entry.dose.key)}
+                  onPick={pickFromSchedule} />
+              ) : (
+                <SupplementRail key={entry.key} row={entry.row} repeat={repeat}
+                  busy={supplement.busy(entry.row.key)} disabled={anySaving || supplement.pending}
+                  onOpen={setSupplementSheet} onTake={(detail) => supplement.take(detail, null)} />
+              );
+            })}
+          </ol>
+        </section>
+      )}
 
-      <div className="mt-4 flex flex-col gap-3 px-3">
-        <div className="flex flex-col gap-3">
-          {!view.hasCycles ? <EmptyToday body={notes.noCyclesBody} /> : null}
-          {!checkIn.done ? (
-            <CheckInCard
-              onPick={(feeling) => {
-                setCheckInFeeling(feeling);
-                setCheckInOpen(true);
-              }}
-            />
-          ) : null}
-        </div>
-
-        <div className="flex flex-col">
-          {rail.length ? (
-            <section aria-labelledby="today-schedule" className="mt-4">
-              <div className="flex items-baseline justify-between px-2">
-                <h2 id="today-schedule" className="text-[20px] font-semibold tracking-[-0.015em]">
-                  Schedule
-                </h2>
-                <span className="font-mono text-[13px] font-medium text-ink-3">{rail.length} today</span>
-              </div>
-              <ol className="mt-1.5 flex flex-col px-2">
-                {rail.map((entry, index) => (
-                  <RailRow
-                    key={entry.key}
-                    entry={entry}
-                    first={index === 0}
-                    last={index === rail.length - 1}
-                    nowMs={nowMs}
-                    inNowBlock={entry.type === "dose" && entry.dose.key === nowItem?.key && canTakeNow}
-                    disabled={entry.type === "dose" ? doseDisabled(entry.dose.key) : anySaving || supplement.pending}
-                    busy={entry.type === "dose" ? entry.dose.state === "due" && pendingOf(entry.dose.key) === "confirm" : supplement.busy(entry.row.key)}
-                    onOpenDose={openSheet}
-                    onTakeDose={quick}
-                    onTakeSupplement={(detail) => supplement.take(detail, null)}
-                    onOpenSupplement={setSupplementSheet}
-                  />
-                ))}
-              </ol>
-            </section>
-          ) : null}
-
-          {next.length ? (
-            <section aria-labelledby="today-next" className="mt-6">
-              <h2 id="today-next" className="px-2 text-[20px] font-semibold tracking-[-0.015em]">
-                Coming up
-              </h2>
-              <ul className="mt-2 flex flex-col gap-0 overflow-hidden rounded-group border border-line bg-surface">
-                {next.map((item, index) => (
-                  <NextRow key={item.key} item={item} today={view.today} divided={index > 0} />
-                ))}
-              </ul>
-            </section>
-          ) : null}
-
-          {lowVials.length ? (
-            <section aria-labelledby="today-supplies" className="mt-6 flex flex-col gap-2">
-              <h2 id="today-supplies" className="px-2 text-[20px] font-semibold tracking-[-0.015em]">
-                Supplies
-              </h2>
-              {lowVials.map((vial) => (
-                <StatusRow key={vial.vialId} tone="low" title={vial.title} status={vial.status} href="/app/supplies" testId="today-low" />
-              ))}
-            </section>
-          ) : null}
-
-          {view.hasCycles ? <p className="mt-6 px-2 text-[13px] text-ink-3">{ENDED_NOTE}</p> : null}
-        </div>
+      <div className="below">
+        {view.requested?.notice && <p role="status" className="nt">{view.requested.notice}</p>}
+        {!view.hasCycles && <EmptyToday body={notes.noCyclesBody} />}
+        {!checkIn.done && <CheckInCard onPick={(feeling) => {
+          setCheckInFeeling(feeling);
+          setCheckInOpen(true);
+        }} />}
+        {next.length > 0 && <ComingUp items={next} />}
+        {lowVials.length > 0 && (
+          <section aria-labelledby="today-supplies" className="su">
+            <h2 id="today-supplies">Supplies</h2>
+            {lowVials.map((vial) => (
+              <Link key={vial.vialId} href="/app/supplies" data-testid="today-low">
+                <i className="g xM" aria-hidden />{vial.title}<em>{vial.status}</em><ChevronRight aria-hidden />
+              </Link>
+            ))}
+          </section>
+        )}
+        {view.hasCycles && <p className="en">{ENDED_NOTE}</p>}
       </div>
 
       <LogSheet
@@ -648,235 +658,141 @@ export function TodayScreen({ view, supplements, lowVials, checkIn, defaultSyrin
   );
 }
 
-// ── Now block ────────────────────────────────────────────────────────────────
-
 function CheckInCard({ onPick }: { onPick: (feeling: number) => void }) {
   return (
-    <section
-      aria-labelledby="today-checkin"
-      className="rounded-[24px] border border-line bg-surface p-4"
-      data-testid="today-checkin"
-    >
-      <div className="flex items-baseline justify-between">
-        <h2 id="today-checkin" className="text-[17px] font-semibold">
-          How do you feel today?
-        </h2>
-        <span className="font-mono text-[12px] font-medium text-ink-3">Check-in</span>
+    <section className="ci" aria-labelledby="today-checkin" data-testid="today-checkin">
+      <div>
+        <h2 id="today-checkin">How do you feel today?</h2>
+        <span>Check-in</span>
       </div>
-      <div className="mt-3 grid grid-cols-5 gap-1.5">
+      <ol>
         {[1, 2, 3, 4, 5].map((value) => (
-          <button
-            key={value}
-            type="button"
-            onClick={() => onPick(value)}
-            aria-label={`${value} · ${FEELING_WORDS[value]}`}
-            className="flex h-[58px] cursor-pointer flex-col items-center justify-center gap-0.5 rounded-[14px] bg-sunken text-ink transition-transform active:scale-98"
-          >
-            <b className="text-[18px] font-semibold">{value}</b>
-            <span className="text-[12px] text-ink-2">{FEELING_WORDS[value]}</span>
-          </button>
+          <li key={value}>
+            <button type="button" onClick={() => onPick(value)} aria-label={value + " · " + FEELING_WORDS[value]}>
+              <b>{value}</b>
+              <span>{FEELING_WORDS[value]}</span>
+            </button>
+          </li>
         ))}
-      </div>
+      </ol>
     </section>
   );
 }
 
-// ── The day rail ─────────────────────────────────────────────────────────────
+/** A repeated minute is still part of each occurrence's accessible time. */
+function ScheduleTime({ time, repeat }: {time: string; repeat: boolean}) {
+  return <time dateTime={time}><span className={repeat ? "sr-only" : undefined}>{clock12(time)}</span></time>;
+}
 
-const glyphOf = (dose: TodayDose, nowMs: number): GlyphState =>
-  dose.state === "taken" ? "done" : dose.state === "skipped" ? "skipped" : Date.parse(dose.scheduledAt) <= nowMs ? "due" : "upcoming";
-
-function RailRow({
-  entry,
-  first,
-  last,
-  nowMs,
-  inNowBlock,
-  disabled,
-  busy,
-  onOpenDose,
-  onTakeDose,
-  onTakeSupplement,
-  onOpenSupplement,
-}: {
-  entry: RailEntry;
-  first: boolean;
-  last: boolean;
+function DoseRow({ dose, nowMs, selected, repeat, disabled, onPick }: {
+  dose: TodayDose;
   nowMs: number;
-  /** The Now block's dose: its Taken is up there. */
-  inNowBlock: boolean;
+  selected: boolean;
+  repeat: boolean;
   disabled: boolean;
-  busy: boolean;
-  onOpenDose: (key: string) => void;
-  onTakeDose: (key: string) => void;
-  onTakeSupplement: (detail: SupplementDetail) => void;
-  onOpenSupplement: (detail: SupplementDetail) => void;
+  onPick: (item: TodayDose) => void;
 }) {
-  const line = (
-    <i
-      aria-hidden
-      className={cn("absolute left-[11px] w-0.5 bg-line", first ? "top-6" : "top-0", last ? "h-3" : "bottom-0", first && last && "hidden")}
-    />
-  );
-  if (entry.type === "supplement") return <SupplementRail row={entry.row} line={line} disabled={disabled} busy={busy} onTake={onTakeSupplement} onOpen={onOpenSupplement} />;
-
-  const { dose } = entry;
-  const glyph = glyphOf(dose, nowMs);
-  const dueNow = glyph === "due";
-  const units = dose.draw.kind === "units" ? `${dose.draw.units} units` : null;
-  let status: React.ReactNode;
-  let statusText: string;
-  if (dose.state === "taken" && dose.actualAt) {
-    const at = clock12(wallOf(dose.actualAt, dose.timeZone).slice(11, 16));
-    const amount = dose.amountMg && dose.amountMg !== dose.doseMg ? `${massLabel(dose.amountMg)} of ${massLabel(dose.doseMg)}` : null;
-    statusText = ["Taken " + at, amount, dose.site].filter(Boolean).join(" · ");
-    status = (
-      <>
-        <b className="font-semibold text-ink">Taken {at}</b>
-        {[amount, dose.site].filter(Boolean).map((part) => ` · ${part}`)}
-      </>
-    );
-  } else if (dose.state === "skipped") {
-    statusText = "Skipped";
-    status = "Skipped";
-  } else if (dueNow) {
-    statusText = "Due now";
-    status = <span className="font-semibold text-signal-ink">Due now</span>;
-  } else {
-    statusText = untilLabel(Date.parse(dose.scheduledAt) - nowMs);
-    status = statusText;
-  }
+  const [tone, description] = doseStatus(dose, nowMs);
+  const units = dose.draw.kind === "units" ? dose.draw.units + " units" : null;
+  const mass = massLabel(dose.doseMg);
+  const partial = dose.amountMg && dose.amountMg !== dose.doseMg ? massLabel(dose.amountMg) + " of " + mass : null;
+  const at = dose.actualAt && clock12(wallOf(dose.actualAt, dose.timeZone).slice(11, 16));
+  const status = at ? ["Taken " + at, partial, dose.site].filter(Boolean).join(" · ") :
+    tone === "N" ? untilLabel(Date.parse(dose.scheduledAt) - nowMs) : description;
   return (
-    <li
-      className={cn("relative grid grid-cols-[64px_24px_minmax(0,1fr)_auto] items-start gap-3", dueNow && "-mx-2.5 rounded-[14px] bg-signal-tint px-2.5")}
-      data-testid="today-row"
-      data-kind="today"
-      data-status={statusText}
-    >
-      <span className={cn("pt-3.5 font-mono text-[13px] font-medium", dueNow ? "font-semibold text-signal-ink" : "text-ink-3")}>{clock12(dose.localTime)}</span>
-      <span className="relative flex min-h-16 justify-center pt-3">
-        {line}
-        <StateGlyph state={glyph} className="relative" />
-      </span>
-      <button type="button" onClick={() => onOpenDose(dose.key)} className="min-w-0 cursor-pointer py-3 text-left">
-        <span className="block text-[16px] font-semibold" data-testid="today-row-title">
+    <li data-testid="today-row" data-kind="today" data-status={status}>
+      <button type="button" className={cn("tl-r", "x" + tone)}
+        aria-pressed={selected} onClick={() => onPick(dose)} disabled={disabled}>
+        <ScheduleTime time={dose.localTime} repeat={repeat} />
+        <i className={cn("g", "x" + tone)} aria-hidden />
+        <b data-testid="today-row-title">
           {dose.peptideName}{" "}
-          <span className="font-normal text-ink-2">
-            · {massLabel(dose.doseMg)}{units ? " · " : ""}
-          </span>
-          {units ? <span className="font-mono text-[15px] font-medium">{units}</span> : null}
-        </span>
-        <span className="mt-0.5 block text-[13px] text-ink-2" data-testid="today-row-status">
-          {status}
-        </span>
-        {dose.stockNote && dose.state === "due" ? (
-          <span className="mt-0.5 block text-[13px] font-semibold text-low" data-testid="today-stock">
-            {dose.stockNote}
-          </span>
-        ) : null}
+          <span className="sr-only">· {mass}{units && " · " + units}</span>
+        </b>
+        <em aria-hidden>{at || (tone === "S" ? description : units ?? mass)}<ChevronRight /></em>
+        <span className="sr-only" data-testid="today-row-status">{status}</span>
+        {partial && <small className="tl-s" aria-hidden>{partial}</small>}
       </button>
-      {dose.state === "due" && !inNowBlock ? (
-        <span className="self-center">
-          <Button needsConnection variant="outline" size="sm" disabled={disabled} saving={busy} onClick={() => onTakeDose(dose.key)}>
-            Taken
-          </Button>
-        </span>
-      ) : (
-        <span />
-      )}
+      {dose.stockNote && dose.state === "due" &&
+        <Link href="/app/supplies" data-testid="today-stock" className="stock">{dose.stockNote}</Link>}
     </li>
   );
 }
 
-function SupplementRail({
-  row,
-  line,
-  disabled,
-  busy,
-  onTake,
-  onOpen,
-}: {
+function SupplementRail({ row, repeat, disabled, busy, onTake, onOpen }: {
   row: SupplementRow;
-  line: React.ReactNode;
+  repeat: boolean;
   disabled: boolean;
   busy: boolean;
   onTake: (detail: SupplementDetail) => void;
   onOpen: (detail: SupplementDetail) => void;
 }) {
   const { detail } = row;
-  const glyph: GlyphState = row.state === "taken" ? "done" : row.state === "due" ? "due" : "upcoming";
   const body = (
-    <>
-      <span className="block text-[16px] font-semibold">
-        {row.title} <span className="font-normal text-ink-2">· {row.amountLabel}</span>
-      </span>
-      <span className="mt-0.5 flex items-center gap-1.5 text-[13px] text-ink-2">
-        {row.takenTime ? (
-          <span data-testid="supplement-status">
-            <b className="font-semibold text-ink">Taken {clock12(row.takenTime)}</b>
-          </span>
-        ) : null}
-        {row.takenTime ? " · " : null}
-        <Pill className="size-3.5" aria-hidden />
-        Supplement
-        {!row.takenTime ? ` · ${row.state === "due" ? "Due" : "Later today"}` : ""}
-      </span>
-    </>
+    <b>
+      {row.title} <small>· {row.amountLabel} · Supplement{!row.takenTime && (row.state === "due" ? " · Due" : " · Later today")}</small>
+    </b>
   );
   return (
-    <li className="relative grid grid-cols-[64px_24px_minmax(0,1fr)_auto] items-start gap-3" data-testid="today-supplement" data-kind="supplement">
-      <span className="pt-3.5 font-mono text-[13px] font-medium text-ink-3">{clock12(row.time)}</span>
-      <span className="relative flex min-h-16 justify-center pt-3">
-        {line}
-        <StateGlyph state={glyph} className="relative" />
-      </span>
+    <li className="tl-r sp" data-testid="today-supplement" data-kind="supplement">
+      <ScheduleTime time={row.time} repeat={repeat} />
+      <Pill className="pi" aria-hidden />
       {detail ? (
-        <button type="button" onClick={() => onOpen(detail)} className="min-w-0 cursor-pointer py-3 text-left" aria-label={`${row.title}: another time`}>
+        <button type="button" className="text-left" onClick={() => onOpen(detail)} aria-label={row.title + ": another time"}>
           {body}
         </button>
-      ) : (
-        <div className="min-w-0 py-3">{body}</div>
-      )}
+      ) : body}
       {detail ? (
-        <span className="self-center">
-          <Button needsConnection variant="outline" size="sm" disabled={disabled} saving={busy} onClick={() => onTake(detail)}>
-            Taken
-          </Button>
-        </span>
-      ) : (
-        <span />
+        <Button className="tl-b" needsConnection variant="outline" size="sm" disabled={disabled} saving={busy} onClick={() => onTake(detail)}>
+          Taken
+        </Button>
+      ) : row.takenTime && (
+        <em data-testid="supplement-status">Taken {clock12(row.takenTime)}</em>
       )}
     </li>
   );
 }
 
-// ── Each plan's next dose (Marco's rule: kept on Today) ──────────────────────
-
-function NextRow({ item, today, divided }: { item: TodayDose; today: string; divided: boolean }) {
-  const units = item.draw.kind === "units" ? `${item.draw.units} units` : null;
-  const interval = item.schedule.startsWith("every") || item.schedule === "Daily";
+/** One next occurrence per plan, using its own local date and time. */
+function ComingUp({ items }: { items: TodayDose[] }) {
+  const [expanded, setExpanded] = useState(false);
   return (
-    <li className={cn("flex items-start gap-3 px-4 py-3", divided && "border-t border-line")} data-testid="today-row" data-kind="next" data-status="Next">
-      <StateGlyph state="upcoming" className="mt-0.5" />
-      <span className="min-w-0 flex-1">
-        <span className="block text-[16px] font-semibold" data-testid="today-row-title">
-          {item.peptideName}{" "}
-          <span className="font-normal text-ink-2">
-            · {massLabel(item.doseMg)}{units ? " · " : ""}
-          </span>
-          {units ? <span className="font-mono text-[15px] font-medium">{units}</span> : null}
-        </span>
-        <span className="mt-0.5 block text-[13px] text-ink-2">
-          {wallWhen(`${item.localDate}T${item.localTime}`, today)} · {item.cycleName}
-          {interval && item.schedule !== "Daily" ? " · counted from the last actual dose" : ""}
-        </span>
-        {item.stockNote ? (
-          <Link href="/app/supplies" className="mt-0.5 block text-[13px] font-semibold text-low" data-testid="today-stock">
-            {item.stockNote}
-          </Link>
-        ) : null}
-      </span>
-    </li>
+    <section className="cu" aria-labelledby="today-next">
+      <div className="cu-h"><h2 id="today-next">Coming up</h2></div>
+      <div className="cu-c">
+        {(expanded ? items : items.slice(0, 1)).map((item, i) => {
+          const previous = items[i - 1];
+          const sameDay = previous?.localDate === item.localDate && previous.timeZone === item.timeZone;
+          const sameTime = sameDay && previous.localTime === item.localTime;
+          const units = item.draw.kind === "units" ? item.draw.units + " units" : null;
+          const amount = [massLabel(item.doseMg), units].filter(Boolean).join(" · ");
+          const row = (
+            <>
+              <time dateTime={item.localDate + "T" + item.localTime} title={item.timeZone}>
+                <span className={sameDay ? "sr-only" : undefined}>{shortDate(item.localDate)}</span>
+                <small><span className={sameTime ? "sr-only" : undefined}>{clock12(item.localTime)}</span></small>
+              </time>
+              <b data-testid="today-row-title">
+                {item.peptideName}{" "}
+                <small className={expanded ? undefined : "sr-only"}>{amount}</small>
+                {expanded && <small>{item.cycleName}{item.schedule.startsWith("every") ? " · counted from the last actual dose" : ""}</small>}
+              </b>
+              {i === 0 && <em>{!expanded && items.length > 1 && "+" + (items.length - 1)}<ChevronDown aria-hidden /></em>}
+            </>
+          );
+          return (
+            <div key={item.key} className="cu-item" data-testid="today-row" data-kind="next" data-status="Next">
+              {i === 0 ? (
+                <button type="button" className="cu-r" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{row}</button>
+              ) : (
+                <div className={cn("cu-r", !sameDay && "gs")}>{row}</div>
+              )}
+              {item.stockNote && <Link href="/app/supplies" className="stock" data-testid="today-stock">{item.stockNote}</Link>}
+            </div>
+          );
+        })}
+      </div>
+    </section>
   );
 }
 

@@ -271,6 +271,41 @@ describe("R3 / D2 cycle screen", () => {
     expect(ended.now).toMatchObject({ label: "Ended", value: "35", unit: "days", rightSub: "Ended Wed, Oct 14" });
     expect(ended.header).toBe("Ended · Sep 10 – Oct 14");
   });
+
+  it("matches day entries by scheduled occurrence and keeps actual amounts and timestamps", () => {
+    const { days } = screen.dial;
+    expect(days["2026-09-10"][0]).toMatchObject({
+      mark: "L", amount: "250 mcg", scheduledTime: "8:00 PM",
+      record: { amount: "300 mcg", planned: "250 mcg", site: "Abdomen L" },
+    });
+    expect(days["2026-09-10"][0].skip).toBeUndefined();
+    expect(days["2026-09-12"][0].record?.state).toBe("skipped");
+    expect(days["2026-09-18"][0]).toMatchObject({
+      mark: "M", scheduledTime: "7:30 AM",
+      record: { peptide: "TB-500", key: `${PLAN_B}:${B1}:2026-09-18` },
+      skip: { seenDoseMg: "2.5" },
+    });
+    expect(Date.parse(days["2026-09-18"][0].skip!.seenScheduledAt)).toBe(Date.parse("2026-09-18T11:30:00Z"));
+    expect(days["2026-10-08"][0]).toMatchObject({ mark: "F", scheduledTime: "8:00 PM", amount: "500 mcg" });
+    expect(days["2026-10-08"][0].record).toBeUndefined();
+  });
+
+  it("keeps late logs on the scheduled day and never offers Skip on held or ended records", () => {
+    const key = `${PLAN_A}:${A1}:3`;
+    const late = [...confirmations, taken(key, "2026-09-17T12:30:00Z")];
+    const paused = cycleScreen(cycleOf([{ ...revision1, pausedOn: "2026-09-20" }]), late, peptides, new Map(), NOW);
+    const logged = paused.dial.days["2026-09-16"].find((item) => item.record?.key === key);
+    expect(logged?.record).toMatchObject({ localDate: "2026-09-17", time: "8:30 AM" });
+    // An interval follows the actual time, so the next held A is on the 21st.
+    const held = paused.dial.days["2026-09-21"].find((item) => item.label === 0)!;
+    expect(held).toMatchObject({ mark: "H", amount: "250 mcg", scheduledTime: "8:30 AM" });
+    expect(held.record).toBeUndefined();
+    expect(held.skip).toBeUndefined();
+    const ended = cycleScreen(cycleOf([revision1]), confirmations, peptides, new Map(), "2026-10-15T12:00:00Z");
+    const missed = ended.dial.days["2026-09-18"][0];
+    expect(missed.skip).toBeUndefined();
+    expect(missed.record?.logHref).toContain("/app/today?dose=");
+  });
 });
 
 describe("words", () => {

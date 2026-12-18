@@ -8,7 +8,7 @@ import type { DayMark } from "./marks";
 // (planOccurrences, schedule.ts), exactly as Today and the server resolve
 // them; adherence is ./adherence.ts. Times are each dose's own local date
 // and time, in the zone of the revision that scheduled it.
-import { clock12, massLabel, shortDate, weekdayOf } from "@/lib/alpha/format";
+import { clock12, exactAmount, massLabel, shortDate, weekdayOf } from "@/lib/alpha/format";
 import { drawDisplay } from "@/lib/doses/rules";
 import { concentrationOf, type Mixture } from "@/lib/mixtures/rules";
 import { type ActivePhase, type Occurrence, occurrenceState, type Phase, timeOn } from "@/lib/schedule/engine";
@@ -59,16 +59,23 @@ type CycleData = {
   byPlan: Map<string, Occurrence[]>;
   all: Occurrence[];
   adherence: Adherence;
-  dial: CycleDial;
+  dial: CycleDial<{ occurrence: Occurrence }>;
 };
 
-export type CycleDial = {
+export type CycleDayEntry = {
+  scheduledTime: string;
+  amount: string;
+  record?: HistoryItem;
+  skip?: { seenScheduledAt: string; seenDoseMg: string };
+};
+
+export type CycleDial<Entry = CycleDayEntry> = {
   start: string;
   end: string;
   focus: string;
   labels: string[];
   /** One status per planned item. Sparse dates avoid materialising long breaks. */
-  days: Record<string, { label: number; mark: DayMark }[]>;
+  days: Record<string, ({ label: number; mark: DayMark } & Entry)[]>;
   remaining: number;
 };
 
@@ -77,7 +84,7 @@ export type CycleDial = {
 function dialOf(
   cycle: CycleRecord, confirmations: readonly RecordedConfirmation[], peptides: ViewPeptides,
   now: InstantInput, all: Occurrence[], start: string, end: string, today: string,
-): CycleDial {
+): CycleData["dial"] {
   const latest = cycle.revisions.at(-1)!;
   const hold = !latest.endedOn && latest.pausedOn;
   const slots = hold ? [...planOccurrences([...cycle.revisions.slice(0, -1), { ...latest, pausedOn: undefined }], confirmations).values()].flat() : all;
@@ -85,17 +92,39 @@ function dialOf(
   const labels = Array.from(plans.values(), (peptide) => nameOf(peptides, peptide));
   const positions = new Map([...plans.keys()].map((id, i) => [id, i]));
   const focus = hold || today;
-  const dial: CycleDial = { start, end, focus: focus > end ? end : focus < start ? start : focus, labels, days: {}, remaining: 0 };
+  const dial: CycleData["dial"] = { start, end, focus: focus > end ? end : focus < start ? start : focus, labels, days: {}, remaining: 0 };
   const at = toInstant(now).epochMilliseconds;
   for (const o of slots) {
     const state = occurrenceState(o, now);
     const mark: DayMark = state === "taken" ? "L" : state === "skipped" ? "S" :
       hold && o.localDate >= hold ? "H" : state === "open" ? "M" :
       state === "planned" ? "F" : Date.parse(o.scheduledAt) > at ? "N" : "D";
-    (dial.days[o.localDate] ??= []).push({ label: positions.get(o.planId)!, mark });
+    (dial.days[o.localDate] ??= []).push({ label: positions.get(o.planId)!, mark, occurrence: o });
     if (mark === "F" || mark === "N" || mark === "D" || mark === "H") dial.remaining++;
   }
   return dial;
+}
+
+/** The dial follows scheduled dates, even when a log was made on another day.
+ * Match by occurrence key. Future and held slots have no history or actions. */
+function detailDial(source: CycleData["dial"], history: HistoryItem[], status: CycleStatus): CycleDial {
+  const records = new Map(history.map((item) => [item.key, item]));
+  const days: CycleDial["days"] = {};
+  for (const [day, slots] of Object.entries(source.days)) {
+    days[day] = slots.map(({ label, mark, occurrence }) => {
+      const record = mark === "H" || mark === "F" ? undefined : records.get(occurrence.key);
+      const entry = {
+        label, mark,
+        scheduledTime: record?.scheduledTime ?? clock12(occurrence.localTime),
+        amount: record?.planned ?? record?.amount ?? exactAmount(occurrence.doseMg),
+      };
+      if (!record) return entry;
+      if (!record.logHref || status === "Ended") return { ...entry, record };
+      const skip = { seenScheduledAt: occurrence.scheduledAt, seenDoseMg: occurrence.doseMg };
+      return { ...entry, record, skip };
+    });
+  }
+  return { ...source, days };
 }
 
 function cycleData(cycle: CycleRecord, confirmations: readonly RecordedConfirmation[], now: InstantInput, peptides: ViewPeptides): CycleData {
@@ -246,6 +275,8 @@ export type PlanView = {
   count: string;
   /** "250 mcg · daily · 7:30 AM", or "Break until Tue, Oct 12". */
   schedule: string;
+  /** Date when a later-starting plan's displayed schedule begins. */
+  starts?: string;
   /** D2's label column: "daily · 7:30 AM", "Mon and Thu · 9:00 AM", or the break line. */
   cadence: string;
   bars: LaneBar[];
@@ -333,14 +364,14 @@ function planView(
   const schedule = inBreak
     ? `Break until ${shortDate(inBreak.end)}`
     : active && dose
-      ? `${massLabel(dose)} · ${scheduleWords(active)} · ${time}`
+      ? `${exactAmount(dose)} · ${scheduleWords(active)} · ${time}`
       : "";
   const bars = laneBars(plan.phases, data.start, daysBetween(data.start, data.end) + 1);
   const phases: PhaseLine[] = bars.map((bar, i) => ({
     key: `${bar.phaseId}:${i}`,
     days: daysLabel(bar.from, bar.to),
     dates: dateRange(bar.firstDate, bar.lastDate),
-    amount: bar.doseMg === null ? "Break" : massLabel(bar.doseMg),
+    amount: bar.doseMg === null ? "Break" : exactAmount(bar.doseMg),
     kind: bar.kind,
     when: bar.lastDate < today ? "done" : bar.firstDate <= today ? "now" : "next",
   }));
@@ -364,6 +395,7 @@ function planView(
     guidance: peptide?.cyclingOff ?? "",
     count: adherenceCount(stats, false),
     schedule,
+    starts: !inBreak && active && active.start > today && active.start > data.start ? active.start : undefined,
     cadence: inBreak ? schedule : active ? `${scheduleWords(active)} · ${time}` : "",
     bars,
     phases,
@@ -414,14 +446,16 @@ export function cycleScreen(
       const log = `/app/today?dose=${encodeURIComponent(o.key)}`;
       if (state === "taken" && o.actualAt) {
         const at = wall(o.actualAt, o.timeZone);
+        const planned = exactAmount(o.doseMg);
+        const amount = record?.amountMg ? exactAmount(record.amountMg) : planned;
         return {
           key: o.key,
           localDate: at.date,
           scheduledTime: clock12(o.localTime),
           state: "taken",
           peptide,
-          amount: massLabel(record?.amountMg ?? o.doseMg),
-          planned: record?.amountMg && massLabel(record.amountMg) !== massLabel(o.doseMg) ? massLabel(o.doseMg) : null,
+          amount,
+          planned: amount !== planned ? planned : null,
           date: shortDate(at.date),
           time: clock12(at.time),
           site: record?.site ?? "",
@@ -436,7 +470,7 @@ export function cycleScreen(
         scheduledTime: clock12(o.localTime),
         state: kind,
         peptide,
-        amount: massLabel(o.doseMg),
+        amount: exactAmount(o.doseMg),
         planned: null,
         date: shortDate(o.localDate),
         time: `planned ${clock12(o.localTime)}`,
@@ -449,7 +483,7 @@ export function cycleScreen(
   return {
     id: cycle.id,
     version: cycle.version,
-    dial: data.dial,
+    dial: detailDial(data.dial, history, status),
     logged: a.taken,
     heldDays: (revision.heldDays ?? 0) + (revision.pausedOn ? daysBetween(revision.pausedOn, revision.endedOn ?? localDateOf(toInstant(now), revision.timeZone)) : 0),
     name: cycle.name,

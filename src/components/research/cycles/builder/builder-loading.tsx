@@ -1,4 +1,6 @@
 import { SkeletonRegion } from "@/components/alpha/skeleton";
+// The tab can show this before the Cycles route and its stylesheet arrive.
+import "../signal-cycles.css";
 
 export function CycleLoading({ title }: { title?: string }) {
   return (

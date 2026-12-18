@@ -28,7 +28,7 @@ import { saveTemplateAs } from "../support/admin-writers";
 import { smallFields } from "../support/fields";
 import { hydrated, serviceClient, signedInClient, signInAs } from "../support/local-supabase";
 import { seedProductionLedger, type ProductionLedger } from "../support/production-ledger";
-import { seedToday } from "../support/today";
+import { revealOverdue, seedToday } from "../support/today";
 
 const PHONES = [
   { width: 375, height: 812 },
@@ -97,6 +97,7 @@ const researcherVisits = (s: Seed): Visit[] => [
       {
         name: "the log sheet",
         open: async (page) => {
+          await revealOverdue(page, s.researcher.peptide);
           await (
             await hydrated(page.getByTestId("today-overdue").filter({ hasText: s.researcher.peptide }).getByRole("button", { name: "Log" }))
           ).click();

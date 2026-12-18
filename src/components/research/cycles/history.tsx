@@ -2,14 +2,14 @@
 
 import { ChevronRight } from "lucide-react";
 import { unstable_rethrow } from "next/navigation";
-import { useRef, useState, useTransition, type ReactNode } from "react";
+import { useRef, useState, useTransition } from "react";
 import { skipDoseAction, undoDoseAction } from "@/app/(private)/app/today/actions";
 import Link from "@/components/alpha/link";
 import { isOnline, useOnline } from "@/components/alpha/online";
 import { useAlphaToast } from "@/components/alpha/toast";
 import { SAVE_FAILED_MESSAGE } from "@/lib/app/save";
 import { MARK_LABELS } from "@/lib/cycles/marks";
-import type { HistoryItem } from "@/lib/cycles/screens";
+import type { CycleDayEntry, HistoryItem } from "@/lib/cycles/screens";
 import { skippedToast, UNDO_FAILED, undoneToast } from "@/lib/doses/rules";
 
 const marks = { taken: "L", skipped: "S", due: "D", missed: "M" } as const;
@@ -34,62 +34,6 @@ function Dots({ items }: { items: HistoryItem[] }) {
 
 function Gap({ days }: { days: number }) {
   return days > 0 ? <p className="zgp">Paused · {days} {days === 1 ? "day" : "days"} · nothing missed</p> : null;
-}
-
-export function CycleTabs({ items, heldDays, history, children }: HistoryProps & { children: ReactNode }) {
-  const [active, setActive] = useState("Plan");
-  const [expanded, expand] = useState("");
-  return (
-    <>
-      <div className="tabs" role="tablist" aria-label="Cycle">
-        {["Plan", "History"].map((label) => (
-          <button role="tab" key={label} id={`tab-${label}`} aria-selected={active === label}
-            tabIndex={active === label ? 0 : -1} aria-controls="cycle-panel" onClick={() => setActive(label)}
-            onKeyDown={(event) => {
-              if (!["ArrowRight", "ArrowLeft"].includes(event.key)) return;
-              event.preventDefault();
-              const next = label === "Plan" ? "History" : "Plan";
-              setActive(next);
-              document.getElementById(`tab-${next}`)?.focus();
-            }}>
-            {label}
-          </button>
-        ))}
-      </div>
-      <div id="cycle-panel" role="tabpanel" aria-labelledby={`tab-${active}`}>
-        {active === "Plan" ? children : (
-          <div className="hist">
-            <Gap days={heldDays} />
-            {!items.length && <p className="zem"><b>No records yet</b></p>}
-            {byDate(items).map(([date, group]) => {
-              const open = group.filter((item) => item.state === "missed").length;
-              const logged = group.filter((item) => item.state === "taken").length;
-              return (
-                <div key={date}>
-                  <button className="hb" aria-expanded={expanded === date} onClick={() => expand(expanded === date ? "" : date)}>
-                    <time>{group[0].date}</time><Dots items={group} />
-                    <em className={open ? "m" : ""}>{open ? `${open} open` : `${logged}/${group.length} logged`}</em>
-                  </button>
-                  {expanded === date && (
-                    <div className="hn">
-                      {group.map((item) => (
-                        <Link key={item.key} href={`${history}?record=${encodeURIComponent(item.key)}`}>
-                          <p>
-                            <i className={`g x${marks[item.state]}`} /><b>{item.peptide}</b>
-                            <span className={item.state === "missed" ? "m" : ""}>{MARK_LABELS[marks[item.state]]}</span>
-                          </p>
-                        </Link>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-    </>
-  );
 }
 
 export function CycleHistory({ items, history, heldDays }: HistoryProps) {
@@ -124,7 +68,7 @@ export function CycleHistory({ items, history, heldDays }: HistoryProps) {
   );
 }
 
-type SkipDetails = { seenScheduledAt: string; seenDoseMg: string };
+type SkipDetails = NonNullable<CycleDayEntry["skip"]>;
 
 function SkipRecord({ item, skip }: { item: HistoryItem; skip: SkipDetails }) {
   const request = useRef<string | null>(null);
@@ -171,16 +115,33 @@ export function HistoryRecord({ item, skip }: { item: HistoryItem; skip?: SkipDe
         <div className="kk"><span>{MARK_LABELS[mark]}</span><time>{item.date}</time></div>
         <h1>{item.peptide}</h1>
       </section>
+      <RecordBody record={item} amount={item.amount} scheduledTime={item.scheduledTime} skip={skip} />
+    </>
+  );
+}
+
+/** Shared by the History route and the selected-day sheet. */
+export function RecordBody({ record: item, amount, scheduledTime, skip, scheduledDate }: CycleDayEntry & { scheduledDate?: string }) {
+  const taken = item?.state === "taken";
+  const planned = scheduledDate ? amount : item?.planned;
+  return (
+    <>
       <div className="z2">
-        <div><small>Scheduled</small><b>{item.scheduledTime}</b></div>
-        <div><small>Actual</small><b>{mark === "L" ? item.time : "–"}</b></div>
+        <div><small>Scheduled</small><b>{scheduledTime}</b></div>
+        <div>
+          <small>Actual</small><b>{taken ? item.time : "–"}</b>
+          {taken && scheduledDate && scheduledDate !== item.localDate && <small>{item.date}</small>}
+        </div>
       </div>
       <div className="zl">
-        <div className="zr"><span className="nm"><b>Amount</b>{item.planned && <small>Planned {item.planned}</small>}</span><span className="v">{item.amount}</span></div>
-        {item.site && <div className="zr"><span className="nm"><b>Site</b></span><span className="v">{item.site}</span></div>}
-        {item.note && <div className="zr"><span className="nm"><b>Notes</b><small className="whitespace-pre-wrap">{item.note}</small></span></div>}
+        <div className="zr">
+          <span className="nm"><b>Amount</b>{planned && <small>Planned {planned}</small>}</span>
+          <span className={scheduledDate && item?.planned ? "v m" : "v"}>{scheduledDate && !taken ? "–" : item?.amount}</span>
+        </div>
+        {item?.site && <div className="zr"><span className="nm"><b>Site</b></span><span className="v">{item.site}</span></div>}
+        {item?.note && <div className="zr"><span className="nm"><b>Notes</b><small className="whitespace-pre-wrap">{item.note}</small></span></div>}
       </div>
-      {item.logHref && (
+      {item?.logHref && (
         <div className={skip ? "zab" : undefined}>
           {skip && <SkipRecord key={item.key} item={item} skip={skip} />}
           <Link className="zx" href={item.logHref}>Log</Link>

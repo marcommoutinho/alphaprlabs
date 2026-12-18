@@ -3,6 +3,7 @@
 // dose and unit, the mix saved with each peptide, and the validation the
 // builder shows as the first error plus "(+N more)". Pure.
 import { describe, expect, it } from "vitest";
+import { editChanges, editLine, sharedLine } from "@/lib/cycles/edit-summary";
 import {
   blankMix,
   type BuilderPlan,
@@ -69,6 +70,34 @@ const form: CycleForm = {
     },
   ],
 };
+
+describe("Edit cycle summaries", () => {
+  const initial = builderFromForm(form, "2026-10-01");
+  const [multi, weekdays] = initial.plans;
+  const single = { ...multi, phases: multi.phases.slice(0, 1) };
+
+  it("shares only a repeated schedule and distinguishes days, breaks and amounts", () => {
+    expect(sharedLine([single, single, weekdays], 28)).toBe("250 mcg · Daily · 8:00 PM");
+    expect(editLine(weekdays, 31)).toBe("2.5 mg · Mon, Thu · 7:30 AM");
+    expect(editLine(single, 31)).toContain("Days 1–28");
+    expect(sharedLine([single, weekdays], 31)).toBeUndefined();
+    expect(sharedLine([multi, multi], 49)).toBeUndefined();
+    expect(editLine(multi, 49)).toBe("Phase 1 · Break · Phase 2");
+  });
+
+  it("compares changes by plan and phase, even after removing and restoring a plan", () => {
+    const restored = { ...initial, plans: [weekdays, multi] };
+    expect(editChanges(initial, restored)).toEqual([]);
+    expect(editChanges(initial, { ...initial, plans: [withUnit(multi, "mg"), weekdays] })).toEqual([]);
+    expect(editChanges(initial, { ...initial, plans: [withDose(multi, "300"), weekdays] })).toEqual([
+      { peptideId: PA, label: "Phase 1 · Amount", before: "250 mcg", after: "300 mcg", schedule: true },
+    ]);
+    const mix = { ...weekdays, mix: { ...weekdays.mix, vialMg: "10", liquidMl: "2" } };
+    expect(editChanges(initial, { ...initial, name: "New", plans: [mix] }).map(c => c.label)).toEqual([
+      "Name", "Vial (mg)", "BAC water (mL)", "Remove",
+    ]);
+  });
+});
 
 describe("conversion", () => {
   const state = builderFromForm(form, "2026-10-01");

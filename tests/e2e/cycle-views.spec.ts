@@ -133,8 +133,17 @@ test("The dial and history show doses from every revision: a time change keeps t
   await expect(page.locator(".stats .sx b")).toHaveText(["0", "0", "3", "10"]);
   await expect(page.locator(".ob-rc")).toContainText("Nothing due");
   await page.getByRole("button", { name: /^Next day/ }).click();
-  await expect(page.locator(".ob-rc")).toContainText(A);
-  await expect(page.locator(".ob-rc")).toContainText("Planned");
+  const day = page.locator(".ob-rc .dsum");
+  await expect(day).toHaveText("1 scheduled");
+  await day.click();
+  await page.locator(".dlist").getByRole("button", { name: A }).click();
+  const scheduled = page.getByRole("dialog", { name: A });
+  await expect(scheduled).toContainText("Scheduled");
+  await expect(scheduled).toContainText("7:15 AM");
+  await expect(scheduled).toContainText("Planned 400 mcg");
+  await expect(scheduled.getByRole("link", { name: "Log" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(scheduled).toHaveCount(0);
   const card = page.getByTestId("cycle-plan-card");
   await expect(card.locator("summary b")).toHaveText(A);
   await expect(card.locator("summary time")).toHaveText("7:15 AM");
@@ -302,10 +311,9 @@ test("the cycle and library views work at phone width", async ({ page }) => {
   const tiles = await page.locator(".stats .sx").evaluateAll((nodes) => nodes.map((el) => Math.round(el.getBoundingClientRect().y)));
   expect(tiles).toHaveLength(4);
   expect(new Set(tiles).size).toBe(1);
-  await page.getByRole("tab", { name: "History" }).click();
-  await expect(page.locator(".hist .hb")).toHaveCount(4);
   await expect(page.getByTestId("history-all")).toContainText("4 open");
   await page.getByTestId("history-all").click();
+  await expect(page.locator(".zdy")).toHaveCount(4);
   await expect(page.getByTestId("history-row")).toHaveCount(4);
 
   await page.goto(`${APP_ORIGIN}/app/library`);

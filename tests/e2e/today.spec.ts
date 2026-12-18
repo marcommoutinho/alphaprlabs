@@ -11,7 +11,7 @@ import { doseReminderUrl } from "../../src/lib/reminders/rules";
 import { d, noonZoneInstant } from "../support/noon";
 import { hydrated, ok, serviceClient, signedInClient, signInAs } from "../support/local-supabase";
 import { stallRefresh } from "../support/stall-refresh";
-import { seedToday } from "../support/today";
+import { revealOverdue, seedToday } from "../support/today";
 
 declare global {
   interface Window {
@@ -85,11 +85,19 @@ test("Today confirms the due dose in one tap and the badge follows", async ({ pa
   const today = page.locator('[data-testid="today-row"][data-kind="today"]');
   await expect(today.getByTestId("today-row-title")).toHaveText([new RegExp(`^${A} `), new RegExp(`^${B} `)]);
   await expect(page.getByTestId("today-overdue")).toContainText([B, A]);
+  const upcoming = page.getByRole("region", { name: "Coming up" });
+  const toggle = await hydrated(upcoming.getByRole("button", { expanded: false }));
+  await expect(toggle).toContainText("+1");
+  await expect(upcoming.getByTestId("today-row")).toHaveCount(1);
+  await toggle.click();
   await expect(page.locator('[data-testid="today-row"][data-kind="next"]').getByTestId("today-row-title")).toHaveText([
     new RegExp(`^${B} `),
     new RegExp(`^${A} `),
   ]);
   await expect(page.getByTestId("today-overdue")).toHaveCount(2);
+  await expect(upcoming.locator("time")).toHaveCount(2);
+  await upcoming.getByRole("button", { expanded: true }).click();
+  await expect(upcoming.getByTestId("today-row")).toHaveCount(1);
   // Two due today, two unconfirmed.
   await expect.poll(() => lastBadge(page)).toBe(4);
 
@@ -132,6 +140,7 @@ test("the sheet records an earlier time, the amount, a site and notes", async ({
   await signIn(page, email);
   await expect.poll(() => lastBadge(page)).toBe(4);
 
+  await revealOverdue(page, A);
   const row = page.getByTestId("today-overdue").filter({ hasText: A });
   await (await hydrated(row.getByRole("button", { name: "Log" }))).click();
   const sheet = page.getByRole("dialog", { name: A });
@@ -224,6 +233,7 @@ test("a Log answered 'already logged' whose refreshed page never arrives frees t
   const { email, A, cycleId } = await seed("stall");
   await signIn(page, email);
   const openLog = async (on: Page) => {
+    await revealOverdue(on, A);
     await (await hydrated(on.getByTestId("today-overdue").filter({ hasText: A }).getByRole("button", { name: "Log" }))).click();
     const sheet = on.getByRole("dialog", { name: A });
     await expect(sheet.getByRole("heading", { level: 2 })).toHaveText(A);

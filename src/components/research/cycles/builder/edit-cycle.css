@@ -1,0 +1,50 @@
+.signal-cycles.edit-cycle .zs { padding-bottom: calc(var(--navh) + 8px); }
+.edit-cycle .kk { justify-content: space-between; white-space: normal; flex-wrap: wrap; row-gap: 2px; }
+.edit-cycle fieldset > .zr small span { white-space: nowrap; }
+.edit-cycle .edit-plan { border-top: 1px solid var(--line); }
+.edit-cycle .edit-plan:first-child, .edit-cycle .edit-plan > .zr { border-top: 0; }
+.edit-cycle .edit-plan.open {
+  margin: 8px -14px;
+  padding: 0 14px 6px;
+  border-radius: 22px;
+  box-shadow: inset 0 0 0 1px var(--fut);
+  border-top: 0;
+  background: color-mix(in srgb, var(--surf) 70%, transparent);
+}
+.edit-cycle .edit-plan.open + .edit-plan { border-top: 0; }
+.edit-cycle .zr[aria-expanded=true] > svg { transform: rotate(90deg); }
+.edit-cycle .edit-plan > .zr { scroll-margin-top: calc(12px + env(safe-area-inset-top)); }
+.edit-cycle .edit-plan .zr small { color: var(--fg2); }
+.edit-cycle .edit-plan .zr small.changed { color: var(--acc); }
+.edit-cycle .edit-plan .stt.ed { color: var(--onacc); background: var(--acc); box-shadow: none; }
+.edit-cycle .edit-plan :is(input,select,button,summary) { scroll-margin-bottom: calc(var(--navh) + 120px); }
+.edit-cycle .edit-plan .zphs:first-child { border-top: none; margin-top: 0; }
+.edit-cycle .edit-plan .zphs .r1 { min-height: 48px; }
+.edit-cycle .edit-schedule .zq button { flex: 1 1 auto; }
+.edit-cycle .edit-plan .edit-schedule .zf { margin-top: 14px; }
+.edit-cycle .edit-plan input[aria-invalid=true] { box-shadow: inset 0 0 0 1px var(--miss); }
+.edit-cycle .edit-error { font-size: 13px; line-height: 1.5; color: var(--miss); font-weight: 600; margin-top: 8px; }
+.edit-cycle .edit-save {
+  position: sticky;
+  bottom: calc(var(--navh) - 6px);
+  z-index: 5;
+  margin: 18px -20px 0;
+  padding: 10px 20px 12px;
+  background: linear-gradient(transparent, var(--bg) 14px);
+}
+.edit-cycle .edit-save .zab .zx { margin-top: 0; }
+.edit-cycle .edit-save [role=status] { text-align: center; font-size: 13px; font-weight: 600; color: var(--acc); }
+.edit-cycle .edit-save [role=status] button { min-height: 32px; }
+.edit-cycle .edit-changes {
+  padding: 12px 14px;
+  margin-top: 16px;
+  scroll-margin-top: calc(12px + env(safe-area-inset-top));
+  border-radius: 20px;
+  background: var(--surf);
+  box-shadow: inset 0 0 0 1px var(--acc);
+}
+.edit-cycle .edit-changes table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 13px; }
+.edit-cycle .edit-changes :is(th,td) { padding: 7px 0; border-top: 1px dashed var(--line); vertical-align: top; }
+.edit-cycle .edit-changes th { font-weight: 600; color: var(--fg); text-align: left; padding-right: 8px; }
+.edit-cycle .edit-changes td { color: var(--fg2); text-align: right; }
+.edit-cycle .edit-changes small { display: block; font-size: 12px; color: var(--fg3); font-weight: 400; }

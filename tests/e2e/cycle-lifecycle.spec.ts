@@ -13,13 +13,13 @@ test("cycle dial, pause, resume, history and permanent end on a phone", async ({
   const db = await signedInClient(email);
   const t = tag();
   const peptides = await ok(
-    serviceClient().from("peptides").insert(["Sample", "Second", "A longer peptide"].map((label) =>
+    serviceClient().from("peptides").insert(["Sample", "Second", "A longer peptide", "Fourth", "Fifth", "Sixth"].map((label) =>
       ({ name: `${label} ${t}`, information: "[Test]", available: true }))).select("id"),
     "peptides",
   );
   const cycleId = await createCycle(db, {
     name: "North", timeZone: NOON,
-    plans: peptides.map((p, i) => plan(p.id, [interval(d(-8), d(14), "0.25", 1, ["08:00", "16:00", "20:00"][i])])),
+    plans: peptides.map((p, i) => plan(p.id, [interval(d(-4), d(14), "0.25", 1, ["08:00", "16:00", "20:00"][i] ?? "08:00")])),
   });
   const base = `${APP_ORIGIN}/app/cycles`;
   await signInAs(page, APP_ORIGIN, email);
@@ -36,9 +36,32 @@ test("cycle dial, pause, resume, history and permanent end on a phone", async ({
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   await expect(status).toHaveText("Active");
   await expect(dial).toContainText("Today");
+  await expect(page.locator(".ob-y.on i")).toHaveCount(6);
+  const groups = page.getByTestId("cycle-plan-card");
+  await expect(groups).toHaveCount(3);
+  await expect(groups.first().locator("summary b")).toHaveText("250 mcg · daily · 8:00 AM");
+  await groups.first().locator("summary").click();
+  await expect(groups.first().getByTestId("plan-peptide-link")).toHaveCount(4);
+  await expect(groups.first().locator("[data-slot=saved-mixture]")).toHaveCount(4);
+  await groups.first().locator("summary").click();
   await shot(page, "cycle-active", { animations: "disabled" });
   await page.getByRole("button", { name: /^Previous day/ }).click();
-  await expect(dial).toContainText("Open");
+  const summary = dial.locator(".dsum");
+  await expect(summary).toHaveText("6 open");
+  await expect(summary).toHaveAttribute("aria-expanded", "false");
+  await summary.click();
+  await expect(dial.locator(".dlist button")).toHaveCount(6);
+  await dial.getByRole("button", { name: "Sample " + t, exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("link", { name: "Log" })).toHaveAttribute("href", /today\?dose=/);
+  await expect(dialog).toContainText("Planned 250 mcg");
+  await dialog.getByRole("button", { name: "Skip" }).click();
+  await expect(dialog).toContainText("Skipped");
+  await button("Undo").click();
+  await expect(dialog).toContainText("Open");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(summary).toHaveText("6 open");
   await page.getByTestId("history-all").click();
   await button("Open").click();
   await page.getByTestId("history-row").first().click();
@@ -49,14 +72,20 @@ test("cycle dial, pause, resume, history and permanent end on a phone", async ({
   await page.goto(base + "/" + cycleId);
   await button("Pause").click();
   await expect(status).toHaveText("Paused");
-  await expect(dial).toContainText("On hold");
+  await expect(summary).toHaveText("Paused");
+  await summary.click();
+  await expect(dial.locator(".dlist")).toContainText("On hold");
+  await dial.locator(".dlist button").first().click();
+  await expect(dialog).toContainText("On hold");
+  await expect(dialog.getByRole("link", { name: "Log" })).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Skip" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await page.reload();
   await expect(status).toHaveText("Paused");
   await expect(page.getByRole("link", { name: "Edit future plan" })).toHaveCount(0);
   await (await hydrated(button("Resume"))).click();
   await expect(status).toHaveText("Active");
   await button("End cycle").click();
-  const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("Stop now");
   await shot(page, "cycle-end", { animations: "disabled" });
   await button("Keep cycle").click();
@@ -65,6 +94,7 @@ test("cycle dial, pause, resume, history and permanent end on a phone", async ({
   await button("End cycle").click();
   await dialog.getByRole("button", { name: "End cycle" }).click();
   await expect(status).toHaveText("Ended");
+  await expect(page.getByTestId("cycle-now")).toContainText("Adherence");
   await expect(button("Resume")).toHaveCount(0);
   await page.setViewportSize({ width: 320, height: 720 });
   await shot(page, "cycle-ended-320", { animations: "disabled" });
@@ -109,6 +139,7 @@ test("cycle dial, pause, resume, history and permanent end on a phone", async ({
   await button("Save cycle").click();
   await expect(status).toHaveText("Upcoming");
   await page.getByRole("link", { name: "Edit future plan" }).click();
+  await page.getByTestId("edit-cycle-fields").click();
   await page.getByLabel("Name", { exact: true }).fill("Edited run");
   await button("Save cycle").click();
   await expect(page.getByRole("heading", { name: "Edited run" })).toBeVisible();

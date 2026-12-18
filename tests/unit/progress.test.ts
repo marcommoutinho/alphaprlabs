@@ -35,6 +35,7 @@ import {
   VALUE_TOO_LARGE,
   VALUE_TOO_PRECISE,
 } from "@/lib/progress/rules";
+import { comparisonRows, differences, groupTracks } from "@/lib/progress/comparisons";
 import { exportRange } from "@/lib/progress/csv";
 import type { CheckIn } from "@/lib/progress/service";
 import {
@@ -477,7 +478,7 @@ describe("R5 Progress: feeling, gaps and the check-in rows", () => {
     const v = view({ checkIns, total: 5 });
     expect(v.rows.map((r) => r.day)).toEqual(["2026-09-21", "2026-09-20", "2026-09-19", "2026-08-25", "2026-08-24"]);
     expect(v.rows[0]).toMatchObject({
-      date: "Mon Sep 21",
+      date: "Mon, Sep 21",
       today: true,
       feeling: 5,
       feelingText: "5 · Great",
@@ -550,12 +551,14 @@ describe("R5 Progress: feeling, gaps and the check-in rows", () => {
     expect([v.today, v.rows[0].day, v.rows[0].feelingText, v.rows[0].doses]).toEqual(["2026-09-22", "2026-09-22", "5 · Great", "Compound B 1 mg"]);
     const [b] = v.tracks.filter((t) => t.name === "Compound B");
     // Sunday 18:40 on the 5th of 7 days (Sep 16–22); Tuesday's, past the last day's centre, sits at the right edge.
-    expect(b.dots.map((d) => [d.pending, d.label])).toEqual([
-      [false, "Compound B · 1 mg · Sep 20 6:40 PM"],
-      [false, "Compound B · 1 mg · Sep 22 6:40 PM"],
+    const logged = b.dots.filter((d) => d.mark === "L");
+    expect(logged.map((d) => d.label)).toEqual([
+      "Compound B · 1 mg · Sep 20 6:40 PM",
+      "Compound B · 1 mg · Sep 22 6:40 PM",
     ]);
-    expect(b.dots[0].x).toBeCloseTo((4 + (18 * 60 + 40) / 1440 - 0.5) / 6);
-    expect(b.dots[1].x).toBe(1);
+    expect(logged[0].x).toBeCloseTo((4 + (18 * 60 + 40) / 1440 - 0.5) / 6);
+    expect(logged[1].x).toBe(1);
+    expect(v.rows[0].comparisons).toContainEqual(expect.objectContaining({ name: "Compound B", mark: "L", plan: "1 mg", recorded: "1 mg" }));
   });
 
   it("shows a break as a break", () => {
@@ -571,15 +574,54 @@ describe("R5 Progress: dose tracks, adherence and the measurement", () => {
     const [a, b] = v.tracks;
     expect([a.name, b.name]).toEqual(["Compound A", "Compound B"]);
     // A: Sunday 23:30 (day 6 of 7); B: Monday 07:40 (day 7).
-    expect(a.dots).toEqual([{ x: expect.closeTo((5 + 1410 / 1440 - 0.5) / 6, 5), pending: false, label: "Compound A · 450 mcg · Sep 20 11:30 PM" }]);
-    expect(b.dots).toEqual([{ x: expect.closeTo((6 + 460 / 1440 - 0.5) / 6, 5), pending: false, label: "Compound B · 1 mg · Sep 21 7:40 AM" }]);
+    expect(a.dots.map((d) => d.mark)).toEqual(["M", "M", "L"]);
+    expect(b.dots.map((d) => d.mark)).toEqual(["M", "M", "L"]);
+    expect(a.dots.at(-1)).toEqual({ x: expect.closeTo((5 + 1410 / 1440 - 0.5) / 6, 5), dayX: 5 / 6, mark: "L", label: "Compound A · 450 mcg · Sep 20 11:30 PM" });
+    expect(b.dots.at(-1)).toEqual({ x: expect.closeTo((6 + 460 / 1440 - 0.5) / 6, 5), dayX: 1, mark: "L", label: "Compound B · 1 mg · Sep 21 7:40 AM" });
+    // The same states on different days must never collapse into one lane.
+    expect(groupTracks(v.tracks)).toHaveLength(2);
     // Tuesday: A is due at 20:00 and not taken yet; B has no dose that day.
     const tuesday = view({ range: "7d", now: "2026-09-22T16:00:00Z" });
     // (The engine re-anchors every-2-days doses on the last one taken: Sunday's 23:30 makes Tuesday's 23:30.)
-    expect(tuesday.tracks[0].dots.at(-1)).toMatchObject({ pending: true, x: 1, label: "Compound A · 500 mcg · due 11:30 PM" });
-    // A skipped dose is not drawn at all.
+    expect(tuesday.tracks[0].dots.at(-1)).toMatchObject({ mark: "N", x: 1, label: "Compound A · 500 mcg · Later · Sep 22 11:30 PM" });
+    // A skip gets its own mark, never a pending or taken one.
     const skipped = view({ range: "7d", now: "2026-09-22T16:00:00Z", confirmations: new Map([[recomp.id, [lateA, mondayB, { key: `${PLAN_A}:${A1}:6`, actualAt: null, recordedAt: "2026-09-22T13:00:00Z", skipped: true } as unknown as RecordedConfirmation]]]) });
-    expect(skipped.tracks[0].dots.some((d) => d.pending)).toBe(false);
+    expect(skipped.tracks[0].dots.at(-1)).toMatchObject({ mark: "S", x: 1 });
+  });
+
+  it("compares the actual dose to its own plan, retaining notes and precise differences", () => {
+    const v = view({
+      checkIns: [checkIn("2026-09-20"), checkIn("2026-09-21")],
+      confirmations: new Map([[recomp.id, [{ ...lateA, notes: "Vial ran short" }, { ...mondayB, amountMg: "1.00000001" }]]]),
+    });
+    expect(v.commonPlan).toBeNull();
+    expect(differences(v.rows[1].comparisons)).toBe("Compound A 450 mcg of 400 mcg");
+    expect(v.rows[1].comparisons[0].note).toBe("Vial ran short");
+    expect(differences(v.rows[0].comparisons)).toBe("Compound B 1.00000001 mg of 1 mg");
+    expect(v.rows[0].context).toBe("Compound A: 500 mcg");
+    expect(v.rows[0].comparisons[0].plan).toBe("1 mg");
+    expect(comparisonRows(v.rows[0].comparisons).matching.size).toBe(0);
+  });
+
+  it("only merges days with the same marks, and matching amounts with their own peers", () => {
+    const clone = { ...revision.plans[1], planId: PLAN_C, peptideId: PC, phases: [{ ...revision.plans[1].phases[0], id: C1 }] };
+    const cycle = cycleOf(555, "Same days", [{ ...revision, plans: [revision.plans[1], clone] }]);
+    const c = record(`${PLAN_C}:${C1}:2026-09-21`, "2026-09-21T12:45:00Z", "1.0000");
+    const input = { cycles: [cycle], selectedId: cycle.id, checkIns: [checkIn("2026-09-21"), checkIn("2026-09-18")] };
+    const v = view({ ...input, confirmations: new Map([[cycle.id, [mondayB, c]]]) });
+    expect(groupTracks(v.tracks)).toHaveLength(1);
+    expect(v.commonPlan).toBe("1 mg");
+    const logged = v.rows[0].comparisons;
+    expect(differences(logged)).toBe("");
+    expect(differences(v.rows[1].comparisons)).toBe("2 open");
+    expect(comparisonRows(logged).matching.get("1 mg")).toEqual(["Compound B", "Compound C"]);
+    const other = { ...logged[0], plan: "400 mcg", recorded: "400 mcg" };
+    expect(comparisonRows([...logged, other]).matching.size).toBe(2);
+    expect(comparisonRows([{ ...other, note: "Note" }]).individual[0].note).toBe("Note");
+    const skipped = view({ ...input, confirmations: new Map([[cycle.id, [mondayB, { ...c, skipped: true }]]]) });
+    expect(groupTracks(skipped.tracks)).toHaveLength(2);
+    expect(differences(skipped.rows[0].comparisons)).toBe("Compound C skipped");
+    expect(skipped.rows[0].comparisons[1].recorded).toBeNull();
   });
 
   it("counts adherence as V2 does, over the cycle's doses in the range", () => {

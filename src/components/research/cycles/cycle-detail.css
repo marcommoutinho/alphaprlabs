@@ -1,0 +1,92 @@
+/* Signal Cycle detail. The selected day and the wheel share all slot marks. */
+.signal-cycles.cycle-detail .ob-y.six {
+  display: grid;
+  grid-template-columns: 7px 7px;
+  gap: 4px 3px;
+  justify-content: center;
+  align-content: start;
+}
+
+/* The cycle editor allows up to twenty plans. Keep every mark within the same day target. */
+.signal-cycles.cycle-detail .ob-y.dense {
+  display: grid;
+  grid-template-columns: repeat(4, 4px);
+  gap: 2px 1px;
+  justify-content: center;
+  align-content: start;
+}
+.signal-cycles.cycle-detail .ob-y.dense i { width: 4px; height: 4px; border-width: 1px; }
+.signal-cycles.cycle-detail .ob-rc.dayc { min-height: 0; padding-bottom: 4px; }
+.signal-cycles.cycle-detail .dsum {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  margin-top: 6px;
+  padding: 6px 14px;
+  border-radius: 24px;
+  box-shadow: inset 0 0 0 1px var(--fut);
+  text-align: left;
+}
+.signal-cycles.cycle-detail .dsum b { flex: 1; font-size: 15px; font-weight: 600; }
+.signal-cycles.cycle-detail .dsum b span { color: var(--miss); }
+.signal-cycles.cycle-detail .dsum .dg { gap: 5px; flex-wrap: wrap; max-width: 73px; }
+.signal-cycles.cycle-detail .dsum[aria-expanded="true"] svg { transform: rotate(90deg); }
+.signal-cycles.cycle-detail .dlist { text-align: left; margin-top: 6px; }
+.signal-cycles.cycle-detail .dlist li {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  gap: 8px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+  align-items: start;
+}
+.signal-cycles.cycle-detail .dlist li > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  font-size: 12px;
+  color: var(--fg2);
+}
+.signal-cycles.cycle-detail .dlist em { font-style: normal; }
+.signal-cycles.cycle-detail .dlist .m em { color: var(--miss); font-weight: 700; }
+.signal-cycles.cycle-detail .dlist div { display: flex; flex-wrap: wrap; gap: 6px; }
+.signal-cycles.cycle-detail .dlist button {
+  min-height: 44px;
+  min-width: 44px;
+  max-width: 100%;
+  padding: 4px 12px;
+  border-radius: 18px;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  box-shadow: inset 0 0 0 1px var(--line);
+  background: var(--surf);
+}
+.signal-cycles.cycle-detail .dlist u { text-decoration: none; color: var(--miss); font-size: 11px; }
+.signal-cycles.cycle-detail .stats { margin-top: 6px; }
+.signal-cycles.cycle-detail .cycle-plans h2 { margin-bottom: 4px; }
+.signal-cycles.cycle-detail .cycle-plans h2 span + span { color: var(--fg3); }
+.signal-cycles.cycle-detail .zl.zm .zr b { white-space: normal; }
+.signal-cycles.cycle-detail .zl.zm details > summary.zr { border-top: 1px solid var(--line); }
+.signal-cycles.cycle-detail .cycle-plans time { white-space: nowrap; }
+
+.cycle-day-sheet .signal-cycles .kk { justify-content: center; white-space: normal; font-family: var(--font-sora), system-ui, sans-serif; }
+.cycle-day-sheet .cycle-title {
+  display: block;
+  max-height: 30dvh;
+  overflow-y: auto;
+  text-align: center;
+  font-size: 38px;
+  font-weight: 300;
+  letter-spacing: -.04em;
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+.cycle-day-sheet .alpha-sheet-grabber + div { padding-inline: 52px; }
+.cycle-day-sheet .alpha-sheet-grabber + div > button { position: absolute; right: 8px; }
+.cycle-day-sheet .signal-cycles .z2 { margin-top: 0; }
+.cycle-day-sheet .signal-cycles .zr .v { white-space: normal; text-align: right; max-width: 46%; }
+.cycle-day-sheet .signal-cycles .z2 b { white-space: normal; }

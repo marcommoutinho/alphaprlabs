@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { APP_ORIGIN } from "../../playwright.config";
 import { ensureAccount, hydrated, signInAs, uniqueEmail } from "../support/local-supabase";
-import { seedPeptide, seedToday } from "../support/today";
+import { seedPeptide, revealOverdue, seedToday } from "../support/today";
 import { createCycle, interval, plan } from "../support/cycles";
 import { d, NOON } from "../support/noon";
 import { APPEARANCES, PALETTES } from "../../src/lib/alpha/appearance";
@@ -45,7 +45,8 @@ test("Signal dial, reviewed day and individual skip with Undo", async ({ page })
   await expect(page.getByTestId("today-overdue")).toHaveCount(1);
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(page.getByTestId("today-overdue")).toHaveCount(3);
-  await page.getByTestId("today-overdue").last().getByRole("button", { name: /^Skip / }).click();
+  await revealOverdue(page, A);
+  await page.getByTestId("today-overdue").filter({ hasText: A }).getByRole("button", { name: /^Skip / }).click();
   await expect(page.getByTestId("today-overdue")).toHaveCount(2);
   await page.reload();
   await expect(page.getByTestId("today-overdue")).toHaveCount(2);
@@ -94,4 +95,33 @@ test("Signal admin has one Business route in More and can set every account pale
   await expect(other).toHaveURL(APP_ORIGIN + "/app/today");
   await expect(other.locator("html")).toHaveAttribute("data-signal", "sand");
   await other.close();
+});
+
+test("all six close doses on the arc can be selected at 320 and 390 pixels", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const { email, db } = await seedToday("arc");
+  const plans = [];
+  for (const [index, time] of ["08:10", "08:20", "08:20", "08:40"].entries()) {
+    const id = await seedPeptide("Arc " + index + " " + Date.now());
+    plans.push(plan(id, [interval(d(0), d(8), "0.4", 2, time)]));
+  }
+  await createCycle(db, { timeZone: NOON, plans });
+  await signInAs(page, APP_ORIGIN, email);
+  const marks = page.locator("button.ob-n");
+  await expect(marks).toHaveCount(6);
+  const rows = page.locator("button.tl-r");
+  await expect(rows).toHaveCount(6);
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: width === 320 ? 568 : 844 });
+    for (const i of width === 320 ? [5, 4, 3, 2, 1, 0] : [1, 2, 3, 4, 5, 0]) {
+      const button = marks.nth(i);
+      await expect(button.locator(".ob-b")).toBeInViewport({ ratio: 1 });
+      await button.click();
+      await expect(button).toHaveAttribute("aria-pressed", "true");
+      await expect(rows.nth(i)).toHaveAttribute("aria-pressed", "true");
+      const name = await page.getByTestId("hero-name").innerText();
+      await expect(rows.nth(i)).toContainText(name);
+      await expect(marks).toHaveCount(6);
+    }
+  }
 });

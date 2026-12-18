@@ -1,8 +1,7 @@
-import { cn } from "@/lib/utils";
-import type { DoseTrack, FeelingPoint, MeasurePoint } from "@/lib/progress/screen";
+import { groupTracks, type DoseTrack } from "@/lib/progress/comparisons";
+import type { FeelingPoint, MeasurePoint } from "@/lib/progress/screen";
 
-// The range is shared with the tracks below. Days without observations
-// have a foot mark only, so a missing check-in never reads as zero.
+// The range is shared with the tracks below. Missing check-ins leave gaps.
 const x = (fraction: number) => 8 + fraction * 284;
 // The feeling and measurement SVGs share a 300-unit viewBox. Use their
 // horizontal scale for doses and the pre-cycle overlay as well.
@@ -36,12 +35,10 @@ export function FeelingChart({ points, preCycle, today }: { points: readonly Fee
           <line key={n} className="gr" x1="0" x2="300" y1={feelingY(n)} y2={feelingY(n)} />
         ))}
         {points.map((p) =>
-          p.feeling === null ? (
-            <line className="gp" key={p.day} x1={x(p.x)} x2={x(p.x)} y1="108" y2="102" />
-          ) : (
+          p.feeling === null ? null : (
             <g key={p.day}>
               <line className="st" x1={x(p.x)} x2={x(p.x)} y1="108" y2={feelingY(p.feeling)} />
-              <circle className={p.day === today ? "td" : undefined} cx={x(p.x)} cy={feelingY(p.feeling)} r={points.length > 10 ? 3 : 4.5} />
+              <circle className={p.day === today ? "td" : undefined} cx={x(p.x)} cy={feelingY(p.feeling)} r="3" />
             </g>
           ),
         )}
@@ -57,50 +54,40 @@ export function FeelingChart({ points, preCycle, today }: { points: readonly Fee
 
 /** "Compound A: 3 doses taken in this range" (its lane's accessible name). */
 const dosesLabel = (track: DoseTrack) => {
-  const taken = track.dots.filter((d) => !d.pending).length;
+  const taken = track.dots.filter((d) => d.mark === "L").length;
   return `${track.name}: ${taken} dose${taken === 1 ? "" : "s"} taken in this range`;
 };
 
-/** Each peptide’s doses as ticks. Today’s pending items have a hollow outline. */
-export function DoseLanes({ tracks, className }: { tracks: readonly DoseTrack[]; className?: string }) {
-  if (!tracks.length) return null;
-  return (
-    <div className={cn("contents", className)}>
-      {tracks.map((track) => (
-        <div key={track.key} className="contents" data-testid="dose-track">
-          <span className="text-[12px] font-medium text-ink-2">{track.name}</span>
-          <span className="relative h-3" role="img" aria-label={dosesLabel(track)}>
-            {track.dots.map((dot, i) => (
-              <i
-                key={i}
-                title={dot.label}
-                data-pending={dot.pending || undefined}
-                className={cn("absolute inset-y-0 w-[3px]", dot.pending ? "border border-signal" : "bg-ink")}
-                style={{ left: `calc(${xPercent(dot.x)}% - 1.5px)` }}
-              />
-            ))}
-          </span>
-        </div>
-      ))}
-    </div>
-  );
+/** Shared lanes represent days. Individual lanes retain the time within each day. */
+export function DoseLanes({ tracks }: { tracks: readonly DoseTrack[] }) {
+  return groupTracks(tracks).map((group) => {
+    const first = group[0];
+    const label = group.length === 1 ? first.name
+      : group.length === tracks.length ? `All ${group.length} peptides` : `${group.length} alike`;
+    return (
+      <div key={first.key} className="ln" data-testid="dose-track">
+        <span title={group.map((track) => track.name).join(", ")}>{label}</span>
+        <span className="ticks" role="img" aria-label={group.map(dosesLabel).join(" · ")}>
+          {first.dots.map((dot, i) => (
+            <i
+              key={i}
+              title={group.map((track) => track.dots[i].label).join("\n")}
+              className={`x${dot.mark}`}
+              style={{ left: `${xPercent(group.length === 1 ? dot.x : dot.dayX)}%` }}
+            />
+          ))}
+        </span>
+      </div>
+    );
+  });
 }
 
-/** Axis labels under the chart and lanes. */
-export function Axis({ labels, wide = false }: { labels: readonly { x: number; text: string; wide: string }[]; wide?: boolean }) {
+/** Range endpoints, including the lead-in on the Cycle range. */
+export function Axis({ labels }: { labels: readonly { text: string }[] }) {
   return (
-    <div className="relative h-4 font-mono text-[12px] font-medium text-ink-2" aria-hidden>
-      {labels.map((label, i) => {
-        const text = wide ? label.wide : label.text;
-        const edge = i === 0 ? { left: 0 } : i === labels.length - 1 ? { right: 0 } : { left: `${xPercent(label.x)}%`, transform: "translateX(-50%)" };
-        // A middle label too close to an end would overlap it: it stays hidden.
-        const crowded = i > 0 && i < labels.length - 1 && (label.x < 0.3 || label.x > 0.7);
-        return crowded ? null : (
-          <span key={i} className="absolute whitespace-nowrap" style={edge}>
-            {text}
-          </span>
-        );
-      })}
+    <div className="ax" aria-hidden>
+      <span>{labels[0]?.text}</span>
+      <span>{labels.at(-1)?.text}</span>
     </div>
   );
 }

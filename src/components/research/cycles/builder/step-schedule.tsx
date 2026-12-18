@@ -20,7 +20,9 @@ function validDay(day: string) {
   return /^\d{1,5}$/.test(day) && Number(day) > 0;
 }
 
-export function StepSchedule({ plan, name, start, effective, totalDays, onChange, onRemove, onUnit }: {
+export function StepSchedule({ plan, name, start, effective, totalDays, onChange, onRemove, onUnit, editing, checkAmounts }: {
+  editing: boolean;
+  checkAmounts: boolean;
   plan: BuilderPlan;
   name: string;
   start: string;
@@ -99,26 +101,39 @@ export function StepSchedule({ plan, name, start, effective, totalDays, onChange
                   )}
                   {phase.kind === "active" && (
                     <>
-                      <div className="r2">
+                      <div className={editing ? "edit-schedule" : "r2"}>
                         <label className="zf">
                           <span>Amount ({plan.unit})</span>
-                          <input inputMode="decimal" value={phase.dose} onChange={(e) => set({ dose: e.target.value })} />
+                          <input inputMode="decimal" value={phase.dose} aria-invalid={checkAmounts && !isPositiveDecimal(mg)}
+                            onChange={(e) => set({ dose: e.target.value })} />
                         </label>
-                        <select className="zp" aria-label="Frequency" value={phase.frequency} onChange={(e) => set({ frequency: e.target.value as Frequency })}>
+                        {editing ? <>
+                          {reading && <p className="zld">{reading.display.units} units on the {plan.mix.syringe}-unit syringe</p>}
+                          <div className="zf">
+                            <span>Frequency</span>
+                            <div className="zq" role="group" aria-label="Frequency">
+                              {([["daily", "Daily"], ["every", "Every N days"], ["weekdays", "Weekdays"]] as const).map(([value, label]) =>
+                                <button key={value} aria-pressed={value === phase.frequency} onClick={() => set({ frequency: value })}>{label}</button>)}
+                            </div>
+                          </div>
+                        </> : <select className="zp" aria-label="Frequency" value={phase.frequency} onChange={(e) => set({ frequency: e.target.value as Frequency })}>
                           <option value="daily">Daily</option>
                           <option value="every">Every N days</option>
                           <option value="weekdays">Weekdays</option>
-                        </select>
-                        <span className="zn">
-                          <button aria-label="Earlier" disabled={!validTime} onClick={() => set({ time: timeShift(phase.time, -15) })}>−</button>
-                          <label className="relative">
-                            <b>{validTime ? clock12(phase.time) : "Time"}</b>
-                            <input type="time" className="cycle-native" aria-label="Time" value={phase.time} onChange={(e) => set({ time: e.target.value })} />
-                          </label>
-                          <button aria-label="Later" disabled={!validTime} onClick={() => set({ time: timeShift(phase.time, 15) })}>+</button>
-                        </span>
+                        </select>}
+                        <div className={editing ? "zrow" : "contents"}>
+                          {editing && <small>Time</small>}
+                          <span className="zn">
+                            <button aria-label="Earlier" disabled={!validTime} onClick={() => set({ time: timeShift(phase.time, -15) })}>−</button>
+                            <label className="relative">
+                              <b>{validTime ? clock12(phase.time) : "Time"}</b>
+                              <input type="time" className="cycle-native" aria-label="Time" value={phase.time} onChange={(e) => set({ time: e.target.value })} />
+                            </label>
+                            <button aria-label="Later" disabled={!validTime} onClick={() => set({ time: timeShift(phase.time, 15) })}>+</button>
+                          </span>
+                        </div>
                       </div>
-                      {reading && <p className="zld">{reading.display.units} units on the {plan.mix.syringe}-unit syringe</p>}
+                      {!editing && reading && <p className="zld">{reading.display.units} units on the {plan.mix.syringe}-unit syringe</p>}
                       {phase.frequency === "every" && (
                         <label className="zf">
                           <span>Every (days)</span>

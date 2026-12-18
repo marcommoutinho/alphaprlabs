@@ -5,7 +5,8 @@ import { unstable_rethrow, useRouter } from "next/navigation";
 import { Temporal } from "@js-temporal/polyfill";
 import { useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { saveCycleAction } from "@/app/(private)/app/cycles/actions";
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { shortDate } from "@/lib/alpha/format";
 import { OFFLINE_REASON, useOnline } from "@/components/alpha/online";
 import { CYCLE_FROM_TEMPLATE_NOTE, TEMPLATE_NOTICE } from "@/lib/auth/terms";
 import { useAlphaToast } from "@/components/alpha/toast";
@@ -19,23 +20,28 @@ import {
   cycleDays,
   endPlanNow,
   mixEntry,
+  mixIssues,
   newBuilderPlan,
   newPhase,
   planLink,
   reviewIssues,
+  scheduleIssues,
   togglePlan,
   withUnit,
   formFromBuilder,
 } from "@/lib/cycles/builder";
+import { editChanges, editLine, sharedLine } from "@/lib/cycles/edit-summary";
 import { plusDays } from "@/lib/cycles/geometry";
 import { type CyclePeptide, CYCLE_LIMITS, PEPTIDE_REQUIRED, tomorrowIn } from "@/lib/cycles/rules";
 import { SAVE_FAILED_MESSAGE } from "@/lib/app/save";
-import { isValidTimeZone } from "@/lib/schedule/zone";
+import { isLocalDate, isValidTimeZone } from "@/lib/schedule/zone";
+import { EditReview } from "./edit-review";
 import { Issues } from "./parts";
 import { StepDose } from "./step-dose";
 import { AddPeptide } from "./step-peptides";
 import { CycleFields } from "./step-review";
 import { StepSchedule } from "./step-schedule";
+import "./edit-cycle.css";
 
 // The device's IANA zone: the suggestion for a new cycle. Read on the client
 // only; the server renders without it.
@@ -82,6 +88,10 @@ export function CycleBuilder({
 }) {
   const editing = initial.cycleId !== null;
   const [state, setState] = useState<BuilderState>(initial);
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const [showFields, setShowFields] = useState(!editing);
+  const [discard, setDiscard] = useState(false);
+  const issuesRef = useRef<HTMLDivElement>(null);
   const [issues, setIssues] = useState<string[]>([]);
   const [issuesOpen, setIssuesOpen] = useState(false);
   const [startTouched, setStartTouched] = useState(editing);
@@ -112,15 +122,44 @@ export function CycleBuilder({
   const online = useOnline();
   const totalDays = cycleDays(state);
   const cancelHref = editing ? `/app/cycles/${state.cycleId}` : "/app/cycles";
+  const changes = editing ? editChanges(initial, state) : [];
+  const changed = new Set(changes.map(c => c.peptideId));
+  const common = editing ? sharedLine(state.plans, totalDays) : undefined;
+  // A single effective date is meaningful only for changes to the same future schedule window.
+  const dates = new Set(changes.map(c => {
+    const plan = state.plans.find(p => p.peptideId === c.peptideId);
+    return c.schedule && plan?.planId && plan.started ? effective[plan.planId] : undefined;
+  }));
+  const appliesFrom = dates.size === 1 ? [...dates][0] : undefined;
+  const leave = () => changes.length ? setDiscard(true) : router.push(cancelHref);
+
+  function openPlan(id: string | null) {
+    setExpanded(id);
+    if (id) requestAnimationFrame(() => document.getElementById(`edit-plan-${id}`)?.scrollIntoView({ block: "start" }));
+  }
 
   const fail = (list: string[]) => {
     setIssues(list);
     setIssuesOpen(false);
+    if (!editing) return;
+    const invalid = state.plans.find(p => {
+      const name = nameOf(p.peptideId);
+      return [...mixIssues(p, name), ...scheduleIssues(p, name)].includes(list[0]);
+    });
+    if (invalid) {
+      openPlan(invalid.peptideId);
+      return;
+    }
+    setShowFields(true);
+    requestAnimationFrame(() => issuesRef.current?.scrollIntoView({ block: "center" }));
   };
-  const updatePlan = (index: number, change: (plan: BuilderPlan) => BuilderPlan) =>
+  const updatePlan = (index: number, change: (plan: BuilderPlan) => BuilderPlan) => {
+    if (editing) setIssues([]);
     setState((s) => ({ ...s, plans: s.plans.map((p, i) => (i === index ? change(p) : p)) }));
+  };
   function toggle(peptide: CyclePeptide) {
     setIssues([]);
+    if (editing) openPlan(selected.has(peptide.id) ? null : peptide.id);
     setState((s) => togglePlan(s, peptide.id, () => newBuilderPlan(peptide.id, savedMixes[peptide.id] ?? blankMix(defaultSyringe))));
   }
 
@@ -156,26 +195,47 @@ export function CycleBuilder({
 
   const selected = new Set(state.plans.map((plan) => plan.peptideId));
   const available = peptides.filter((p) => p.available && !selected.has(p.id));
+  const saveButton = <button className="zx" disabled={!online || pending} onClick={save}>{pending ? "Saving…" : "Save cycle"}</button>;
   return (
-    <main className="signal-cycles" data-testid="cycle-builder">
+    <main className={editing ? "signal-cycles edit-cycle" : "signal-cycles"} data-testid="cycle-builder">
       <div className="zs">
         <nav aria-label="Builder" className="zb">
-          <Link href={cancelHref} className="bk"><ChevronLeft aria-hidden />Cancel</Link>
+          {editing ? <button className="bk" onClick={leave} disabled={pending}><ChevronLeft aria-hidden />Cancel</button>
+            : <Link href={cancelHref} className="bk"><ChevronLeft aria-hidden />Cancel</Link>}
         </nav>
         <h1 className="kk" data-testid="builder-title"><span>{editing ? "Edit cycle" : "New cycle"}</span></h1>
         <fieldset disabled={pending}>
-          <CycleFields
+          {editing && (
+            <button className="zr" data-testid="edit-cycle-fields" aria-expanded={showFields} onClick={() => setShowFields(!showFields)}>
+              <span className="nm">
+                <b>{state.name || initial.name}</b>
+                <small>{state.goal} · {timeZone}
+                  {isLocalDate(state.start) && totalDays > 0 && <> · <span>{shortDate(state.start)} → {shortDate(plusDays(state.start, totalDays - 1))}</span></>}
+                </small>
+              </span>
+              <ChevronRight aria-hidden />
+            </button>
+          )}
+          {showFields && <CycleFields
             state={state} timeZone={timeZone} zones={zoneOptions} totalDays={totalDays}
             startLocked={startLocked}
-            onChange={(patch) => setState((s) => ({ ...s, ...patch }))}
+            onChange={(patch) => {
+              if (editing) setIssues([]);
+              setState((s) => ({ ...s, ...patch }));
+            }}
             onStart={(start) => {
+              if (editing) setIssues([]);
               setStartTouched(true);
               setState((s) => ({ ...s, start }));
             }}
           >
             {templateName && <p className="zno" data-testid="template-note" role="note"><b>{templateName}</b> · {CYCLE_FROM_TEMPLATE_NOTE}</p>}
-          </CycleFields>
-          <div data-testid="selected-peptides">
+          </CycleFields>}
+          {editing && <>
+            <div className="kk zg"><span>Peptides</span><span>{state.plans.filter(p => p.started).length} started</span></div>
+            {common && <p className="zld" data-testid="shared-plan">{common} unless shown</p>}
+          </>}
+          <div data-testid="selected-peptides" className={editing ? "zl" : undefined}>
             {state.plans.map((plan, index) => {
               const name = nameOf(plan.peptideId);
               const peptide = library.get(plan.peptideId);
@@ -185,43 +245,72 @@ export function CycleBuilder({
                 const phase = newPhase(plan, kind);
                 update((p) => ({ ...p, phases: [...p.phases, phase] }));
               };
+              const open = !editing || expanded === plan.peptideId;
+              const dirty = changed.has(plan.peptideId);
+              const line = editing ? editLine(plan, totalDays) : "";
+              const remove = <button className="zp d" onClick={() => toggle(peptide ?? { id: plan.peptideId, name, available: false })}>Remove</button>;
+              const unavailable = !peptide?.available && <span className="stt">Not offered</span>;
+              const errors = editing && issues.length ? [...mixIssues(plan, name), ...scheduleIssues(plan, name)] : [];
               return (
-                <section className="zbp" key={plan.peptideId} aria-label={name}>
-                  <header>
-                    <b>{name}</b>
-                    {plan.started ? <span className="stt">Started</span> :
-                      <button className="zp d" onClick={() => toggle(peptide ?? { id: plan.peptideId, name, available: false })}>Remove</button>}
-                  </header>
-                  {!peptide?.available && <span className="stt">Not offered</span>}
-                  <StepSchedule
-                    plan={plan}
-                    name={name}
-                    start={state.start}
-                    effective={applies}
-                    totalDays={totalDays}
-                    onUnit={(unit) => update((p) => withUnit(p, unit))}
-                    onChange={(phases) => {
-                      const reference = phases.find((p) => p.kind === "active" && p.lock !== "ended");
-                      update((p) => ({ ...p, phases, dose: reference?.dose ?? p.dose }));
-                    }}
-                    onRemove={(key) => update((p) => endPlanNow(p, key, state.start, applies) ??
-                      { ...p, phases: p.phases.filter((phase) => phase.key !== key) })}
-                  />
-                  {plan.phases.length < CYCLE_LIMITS.phases && (
-                    <div className="grid grid-cols-2">
-                      <button className="zlk" onClick={() => add("active")}>Add phase</button>
-                      <button className="zlk" onClick={() => add("break")}>Add break</button>
-                    </div>
-                  )}
-                  <StepDose plan={plan} onMix={(mix) => update((p) => ({ ...p, mix }))} linked={planLink(state, plan) !== null} />
+                <section className={editing ? `edit-plan${open ? " open" : ""}` : "zbp"} key={plan.peptideId} aria-label={name}>
+                  {editing ? (
+                    <button id={`edit-plan-${plan.peptideId}`} className="zr" aria-expanded={open} data-testid="edit-plan"
+                      onClick={() => openPlan(open ? null : plan.peptideId)}>
+                      <span className="nm">
+                        <b>{name}</b>
+                        {(dirty || line !== common) && <small className={dirty ? "changed" : undefined}>{line}</small>}
+                      </span>
+                      {unavailable}
+                      {(dirty || errors.length > 0) && <span className="stt ed">{errors.length ? "Check" : "Edited"}</span>}
+                      <ChevronRight aria-hidden />
+                    </button>
+                  ) : <>
+                    <header><b>{name}</b>{plan.started ? <span className="stt">Started</span> : remove}</header>
+                    {unavailable}
+                  </>}
+                  {open && <>
+                    {errors.length > 0 && <p className="edit-error">{errors[0]}</p>}
+                    <StepSchedule
+                      editing={editing}
+                      checkAmounts={errors.length > 0}
+                      plan={plan}
+                      name={name}
+                      start={state.start}
+                      effective={applies}
+                      totalDays={totalDays}
+                      onUnit={(unit) => update((p) => withUnit(p, unit))}
+                      onChange={(phases) => {
+                        const reference = phases.find((p) => p.kind === "active" && p.lock !== "ended");
+                        update((p) => ({ ...p, phases, dose: reference?.dose ?? p.dose }));
+                      }}
+                      onRemove={(key) => update((p) => endPlanNow(p, key, state.start, applies) ??
+                        { ...p, phases: p.phases.filter((phase) => phase.key !== key) })}
+                    />
+                    {plan.phases.length < CYCLE_LIMITS.phases && (
+                      <div className="grid grid-cols-2">
+                        <button className="zlk" onClick={() => add("active")}>Add phase</button>
+                        <button className="zlk" onClick={() => add("break")}>Add break</button>
+                      </div>
+                    )}
+                    <StepDose plan={plan} onMix={(mix) => update((p) => ({ ...p, mix }))} linked={planLink(state, plan) !== null} />
+                    {editing && !plan.started && remove}
+                  </>}
                 </section>
               );
             })}
           </div>
           {state.plans.length < CYCLE_LIMITS.plans && <AddPeptide library={available} onAdd={toggle} />}
           {templateName && <p className="zno" data-testid="template-reference-notice" role="note">{TEMPLATE_NOTICE}</p>}
-          <Issues issues={issues} open={issuesOpen} onOpenChange={setIssuesOpen} />
-          <button className="zx" disabled={!online || pending} onClick={save}>{pending ? "Saving…" : "Save cycle"}</button>
+          {issues.length > 0 && <div ref={issuesRef}>
+            <Issues issues={issues} open={issuesOpen} onOpenChange={setIssuesOpen} />
+          </div>}
+          {editing ? <EditReview changes={changes} nameOf={nameOf} effective={appliesFrom} save={saveButton}
+            leave={leave} discard={discard} keep={() => setDiscard(false)} pending={pending} cycleName={initial.name}
+            close={() => {
+              setDiscard(false);
+              setState(initial);
+              router.replace(cancelHref);
+            }} /> : saveButton}
           {!online && <p className="zld" role="status">{OFFLINE_REASON}</p>}
         </fieldset>
       </div>

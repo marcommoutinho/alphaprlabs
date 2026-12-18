@@ -17,7 +17,7 @@
 //     Toronto day, so doses and check-ins share one axis.
 // Observations are only shown beside the doses: nothing here links a result
 // to a compound. Amounts under 1 mg show in mcg (design v3).
-import { massLabel } from "@/lib/alpha/format";
+import { exactAmount } from "@/lib/alpha/format";
 import type { CycleRecord } from "@/lib/cycles/rules";
 import { doseAt } from "@/lib/cycles/rules";
 import { cycleStatus, phasesDuring } from "@/lib/cycles/schedule";
@@ -48,13 +48,16 @@ export function selectedCycle(cycles: readonly CycleRecord[], selectedId: string
  * day reads "Compound A: 400 mcg → 600 mcg".
  */
 export function phaseLine(cycle: CycleRecord, day: string, peptides: ViewPeptides): string {
-  return phasesDuring(cycle.revisions, day, PROGRESS_TIME_ZONE)
-    .map(({ peptideId, parts }) => {
-      const name = peptides.get(peptideId)?.name ?? "Unknown peptide";
-      const values = parts.map(({ phase, date }) => (phase.kind === "break" ? "break" : massLabel(doseAt(phase, date))));
-      return `${name}: ${values.filter((value, i) => value !== values[i - 1]).join(" → ")}`;
-    })
-    .join(" · ");
+  return phaseLines(cycle, day, peptides).map((phase) => phase.text).join(" · ");
+}
+
+export function phaseLines(cycle: CycleRecord, day: string, peptides: ViewPeptides) {
+  return phasesDuring(cycle.revisions, day, PROGRESS_TIME_ZONE).map(({ planId, peptideId, parts }) => {
+    const name = peptides.get(peptideId)?.name ?? "Unknown peptide";
+    const values = parts.map(({ phase, date }) => phase.kind === "break" ? "break" : exactAmount(doseAt(phase, date)));
+    const amount = values.filter((value, i) => value !== values[i - 1]).join(" → ");
+    return { planId, amount, text: `${name}: ${amount}` };
+  });
 }
 
 /** Every recorded dose by the Toronto day of its actual time (see the header), oldest first within a day. */
@@ -63,8 +66,8 @@ export function dosesByDay(
   confirmations: ReadonlyMap<string, readonly RecordedConfirmation[]>,
   peptides: ViewPeptides,
   days: { from: string; to: string },
-): Map<string, string[]> {
-  const found: { day: string; at: number; text: string }[] = [];
+): Map<string, { key: string; text: string }[]> {
+  const found: { day: string; at: number; key: string; text: string }[] = [];
   for (const cycle of cycles) {
     const planOf = planPeptides(cycle);
     for (const record of confirmations.get(cycle.id) ?? []) {
@@ -73,10 +76,10 @@ export function dosesByDay(
       const day = checkInDay(at.toString(), PROGRESS_TIME_ZONE);
       if (day < days.from || day > days.to) continue;
       const name = peptides.get(planOf.get(record.key.split(":")[0]) ?? "")?.name ?? "Unknown peptide";
-      found.push({ day, at: at.epochMilliseconds, text: record.amountMg ? `${name} ${massLabel(record.amountMg)}` : name });
+      found.push({ day, at: at.epochMilliseconds, key: record.key, text: record.amountMg ? `${name} ${exactAmount(record.amountMg)}` : name });
     }
   }
-  const byDay = new Map<string, string[]>();
-  for (const dose of found.sort((a, b) => a.at - b.at)) byDay.set(dose.day, [...(byDay.get(dose.day) ?? []), dose.text]);
+  const byDay = new Map<string, { key: string; text: string }[]>();
+  for (const dose of found.sort((a, b) => a.at - b.at)) byDay.set(dose.day, [...(byDay.get(dose.day) ?? []), { key: dose.key, text: dose.text }]);
   return byDay;
 }

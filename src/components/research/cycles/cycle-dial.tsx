@@ -2,20 +2,99 @@
 
 import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
 import { unstable_rethrow } from "next/navigation";
-import { useRef, useState, useTransition, type CSSProperties } from "react";
+import { useId, useRef, useState, useTransition, type CSSProperties } from "react";
 import { cycleStateAction } from "@/app/(private)/app/cycles/actions";
 import { OFFLINE_REASON, useOnline } from "@/components/alpha/online";
-import { Sheet, SheetContent } from "@/components/alpha/sheet";
+import { Sheet, SheetClose, SheetContent } from "@/components/alpha/sheet";
 import { useAlphaToast } from "@/components/alpha/toast";
 import { shortDate } from "@/lib/alpha/format";
 import { SAVE_FAILED_MESSAGE } from "@/lib/app/save";
 import { daysBetween, plusDays } from "@/lib/cycles/geometry";
-import { MARK_LABELS } from "@/lib/cycles/marks";
+import { MARK_LABELS, type DayMark } from "@/lib/cycles/marks";
 import type { CycleScreen } from "@/lib/cycles/screens";
+import { RecordBody } from "./history";
 
-type DialProps = Pick<CycleScreen, "status" | "dial" | "now" | "ticks">;
+type DialProps = Pick<CycleScreen, "status" | "dial" | "now" | "ticks"> & { adherence: CycleScreen["tiles"]["adherence"] };
+type Slot = DialProps["dial"]["days"][string][number];
+const dayLabels = { ...MARK_LABELS, F: "Scheduled" };
+const order: DayMark[] = ["M", "D", "S", "L", "N", "H", "F"];
 
-export function CycleDial({ status, dial, now, ticks }: DialProps) {
+function SelectedDay({ items, date, labels, current }: {
+  items: Slot[];
+  date: string;
+  labels: string[];
+  current?: string;
+}) {
+  const [expanded, expand] = useState(false);
+  const [record, showRecord] = useState<string>();
+  const [open, setOpen] = useState(false);
+  const list = useId();
+  const toast = useAlphaToast();
+  const keyOf = (slot: Slot) => slot.record?.key ?? `${date}:${slot.label}`;
+  const selected = items.find((item) => keyOf(item) === record);
+  const groups = order.map((mark) => ({ mark, entries: items.filter((item) => item.mark === mark) }))
+    .filter(({ entries }) => entries.length);
+  const summary = groups.map(({ mark, entries }) => `${entries.length} ${dayLabels[mark].toLowerCase()}`).join(" · ");
+  const different = items.filter(({ record }) => record?.planned).length;
+  const paused = groups.length === 1 && groups[0].mark === "H";
+
+  return (
+    <>
+      <section className="ob-r ob-rc dayc">
+        <div aria-live="polite" aria-atomic>
+          <div className="kk"><span>{shortDate(date)}</span>{current && <time>{current}</time>}</div>
+          <button className="dsum" disabled={!items.length} aria-expanded={!!items.length && expanded}
+            aria-controls={items.length ? list : undefined} onClick={() => expand(!expanded)}>
+            <span className="dg" aria-hidden>{items.map((slot) => <i key={keyOf(slot)} className={`g x${slot.mark}`} />)}</span>
+            <b>
+              {paused ? "Paused" : summary || "Nothing due"}
+              {different > 0 && <> · <span>{different} {different === 1 ? "differs" : "differ"}</span></>}
+            </b>
+            {items.length > 0 && <ChevronRight size={18} aria-hidden />}
+          </button>
+        </div>
+        {items.length > 0 && (
+          <ul className="dlist" id={list} hidden={!expanded}>
+            {groups.map(({ mark, entries }) => (
+              <li key={mark} className={mark === "M" ? "m" : undefined}>
+                <span><i className={`g x${mark}`} aria-hidden /><em>{dayLabels[mark]}</em></span>
+                <div>
+                  {entries.map((item) => (
+                    <button key={keyOf(item)} aria-haspopup="dialog" onClick={() => {
+                      toast.dismiss();
+                      showRecord(keyOf(item));
+                      setOpen(true);
+                    }}>
+                      {labels[item.label]}
+                      {item.record?.planned && <u> {item.record.amount} of {item.record.planned}</u>}
+                    </button>
+                  ))}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      <Sheet open={open && !!selected} onOpenChange={setOpen}>
+        {selected && (
+          <SheetContent size="auto" className="cycle-day-sheet" title={<span className="cycle-title">{labels[selected.label]}</span>}
+            context={
+              <div className={`signal-cycles x${selected.mark}`}>
+                <div className="kk"><span>{dayLabels[selected.mark]}</span><time>{shortDate(date)}</time></div>
+              </div>
+            }>
+            <div className="signal-cycles px-2">
+              <RecordBody {...selected} scheduledDate={date} />
+              {!selected.record?.logHref && <SheetClose className="zx q">Close</SheetClose>}
+            </div>
+          </SheetContent>
+        )}
+      </Sheet>
+    </>
+  );
+}
+
+export function CycleDial({ status, dial, now, ticks, adherence }: DialProps) {
   const focus = daysBetween(dial.start, dial.focus);
   const [selected, select] = useState(focus);
   const last = daysBetween(dial.start, dial.end);
@@ -27,20 +106,7 @@ export function CycleDial({ status, dial, now, ticks }: DialProps) {
   const current = status === "Active" || status === "In break" ? "Today" : status;
   return (
     <>
-      <section className="ob-r ob-rc" aria-live="polite" aria-atomic>
-        <div className="kk"><span>{shortDate(chosen)}</span>{selected === focus && <time>{current}</time>}</div>
-        {items.length ? (
-          <ul className="ob-dl">
-            {items.map(({ label, mark }, index) => (
-              <li key={index}>
-                <i className={`g x${mark}`} />
-                <b>{dial.labels[label]}</b>
-                <em className={mark === "M" ? "m" : ""}>{MARK_LABELS[mark]}</em>
-              </li>
-            ))}
-          </ul>
-        ) : <p className="ob-u">{status === "Paused" ? "Paused" : "Nothing due"}</p>}
-      </section>
+      <SelectedDay date={chosen} items={items} labels={dial.labels} current={selected === focus ? current : undefined} />
       <section className={`ob cy${status === "Paused" ? " hold" : ""}`} aria-label="Cycle days">
         <div className="ob-m">
           <i className="ob-disc" />
@@ -51,11 +117,12 @@ export function CycleDial({ status, dial, now, ticks }: DialProps) {
               const date = plusDays(dial.start, i);
               const marks = dial.days[date] ?? [];
               const far = Math.abs(selected - i) > 6;
-              const className = ["ob-y", !marks.length && "gp", i === focus && "td", i === selected && "on", far && "far"].filter(Boolean).join(" ");
+              const layout = marks.length > 6 ? "dense" : marks.length > 3 ? "six" : !marks.length ? "gp" : "";
+              const className = ["ob-y", layout, i === focus && "td", i === selected && "on", far && "far"].filter(Boolean).join(" ");
               const style = { "--g": `${i * 7}deg` } as CSSProperties;
-              const dots = marks.slice(0, 3).map(({ mark }, k) => <i key={k} className={`x${mark}`} />);
+              const dots = marks.map(({ mark }, k) => <i key={k} className={`x${mark}`} />);
               if (far) return <span key={date} className={className} style={style} aria-hidden>{dots}</span>;
-              const summary = marks.map(({ label, mark }) => `${dial.labels[label]} ${MARK_LABELS[mark]}`).join(", ");
+              const summary = marks.map(({ label, mark }) => `${dial.labels[label]} ${dayLabels[mark]}`).join(", ");
               return (
                 <button key={date} className={className} style={style} onClick={() => select(i)}
                   aria-label={`${shortDate(date)}: ${summary || "Nothing due"}`} aria-pressed={i === selected}>
@@ -68,8 +135,12 @@ export function CycleDial({ status, dial, now, ticks }: DialProps) {
         <i className="ob-ray" />
         <div className="ob-hub cy" data-testid="cycle-now">
           <small>{now.label}</small>
-          <b data-wide={ticks.total >= 100 || undefined}>{now.value}<i>{status === "Upcoming" ? now.unit : `/${ticks.total}`}</i></b>
-          <span>{now.right}</span>
+          {status === "Ended" ? (
+            <><b>{adherence.value}<i>{adherence.unit}</i></b><span>Adherence</span></>
+          ) : (
+            <><b data-wide={ticks.total >= 100 || undefined}>{now.value}<i>{status === "Upcoming" ? now.unit : `/${ticks.total}`}</i></b>
+              <span>{now.right}</span></>
+          )}
         </div>
         {selected > 0 && (
           <button className="ob-sd l st" aria-label={`Previous day, ${shortDate(plusDays(chosen, -1))}`} onClick={() => select(selected - 1)}>

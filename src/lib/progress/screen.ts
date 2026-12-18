@@ -1,4 +1,4 @@
-// Design v3 R5 Progress (phone) and D3 (laptop): what the screen shows. Pure:
+// Signal Progress: what the screen shows. Pure:
 // built from the researcher's cycles, recorded doses, skips and check-ins.
 //
 // Every day is an America/Toronto calendar day, as a check-in's day always
@@ -17,14 +17,17 @@ import { adherence, adherenceCount } from "@/lib/cycles/adherence";
 import type { CycleRecord } from "@/lib/cycles/rules";
 import { cycleSpan, cycleStatus, planOccurrences } from "@/lib/cycles/schedule";
 import { planPeptides, type RecordedConfirmation, type ViewPeptides } from "@/lib/cycles/views";
-import { clock12, massLabel } from "@/lib/alpha/format";
+import { clock12, exactAmount, shortDate } from "@/lib/alpha/format";
+import { MARK_LABELS, type DayMark } from "@/lib/cycles/marks";
+import { isAwaitingConfirmation, occurrenceState } from "@/lib/schedule/engine";
+import type { DoseComparison, DoseTrack } from "./comparisons";
 import { addDaysToDate, daysBetween, wallOf } from "@/lib/doses/rules";
-import { formatDay, formatMonthDay } from "@/lib/format";
+import { formatMonthDay } from "@/lib/format";
 import { DEFAULT_PREFERENCES, shownMeasurement, type WeightUnit } from "@/lib/preferences/rules";
 import { type InstantInput, toInstant } from "@/lib/schedule/zone";
 import { checkInDay, type Effect, effectLabel, FEELING_WORDS, formEffects, NO_DOSES, NONE, OTHER, PROGRESS_TIME_ZONE, SPARSE } from "./rules";
 import type { CheckIn } from "./service";
-import { dosesByDay, NO_CYCLE_PARAM, phaseLine, selectedCycle } from "./view";
+import { dosesByDay, NO_CYCLE_PARAM, phaseLines, selectedCycle } from "./view";
 
 export { NO_CYCLE_PARAM };
 
@@ -137,56 +140,58 @@ export function preCycleFraction(days: readonly string[], cycleStart: string | n
 
 // ── Dose tracks ─────────────────────────────────────────────────────────────
 
-export type DoseDot = { x: number; pending: boolean; label: string };
-export type DoseTrack = { key: string; name: string; dots: DoseDot[] };
+const MARK_BY_STATE = { taken: "L", skipped: "S", open: "M", planned: "F" } as const;
 
-/**
- * Each peptide of the cycle as a lane of dots: a dose taken at its time on
- * its Toronto day, and today's doses still to take (not skipped) hollow at
- * their planned time.
+/** The chart and comparisons share each occurrence's state and Toronto day.
+ * A log follows the actual time, everything else follows the scheduled time.
+ * The plan is the one that generated that occurrence, even after an edit.
  */
-export function doseTracks(
+function doseTimeline(
   cycle: CycleRecord,
   confirmations: readonly RecordedConfirmation[],
   peptides: ViewPeptides,
   days: readonly string[],
   now: InstantInput,
-): DoseTrack[] {
-  if (!days.length) return [];
-  const today = progressToday(now);
-  const first = days[0];
-  const n = days.length;
+) {
   const peptideOf = planPeptides(cycle);
+  const records = new Map(confirmations.map((c) => [c.key, c]));
   const lanes = new Map<string, DoseTrack>();
-  const place = (at: string) => {
-    const wall = wallOf(at, PROGRESS_TIME_ZONE);
-    const index = daysBetween(first, wall.slice(0, 10));
-    if (index < 0 || index >= n) return null;
-    const minutes = Number(wall.slice(11, 13)) * 60 + Number(wall.slice(14, 16));
-    const x = n <= 1 ? minutes / 1440 : (index + minutes / 1440 - 0.5) / (n - 1);
-    return { x: Math.min(1, Math.max(0, x)), wall };
-  };
+  const byDay = new Map<string, DoseComparison[]>();
+  const plans = new Set<string>();
+  const n = days.length;
   for (const [planId, occurrences] of planOccurrences(cycle.revisions, confirmations)) {
     const peptideId = peptideOf.get(planId) ?? "";
     const name = peptides.get(peptideId)?.name ?? "Unknown peptide";
     const lane = lanes.get(peptideId) ?? { key: peptideId, name, dots: [] };
     for (const o of occurrences) {
-      if (o.skipped) continue;
-      const taken = o.actualAt !== null;
-      if (!taken && checkInDay(o.scheduledAt, PROGRESS_TIME_ZONE) !== today) continue;
-      if (!taken && o.localDate < today) continue;
-      const spot = place(taken ? o.actualAt! : o.scheduledAt);
-      if (!spot) continue;
-      const amount = confirmations.find((c) => c.key === o.key)?.amountMg ?? o.doseMg;
-      const when = `${formatMonthDay(spot.wall.slice(0, 10))} ${clock12(spot.wall.slice(11, 16))}`;
-      lane.dots.push({ x: spot.x, pending: !taken, label: `${name} · ${massLabel(amount)} · ${taken ? when : `due ${clock12(spot.wall.slice(11, 16))}`}` });
+      const wall = wallOf(o.actualAt ?? o.scheduledAt, PROGRESS_TIME_ZONE);
+      const day = wall.slice(0, 10);
+      if (!n || day < days[0] || day > days[n - 1]) continue;
+      const state = occurrenceState(o, now);
+      const mark: DayMark = state === "due" ? isAwaitingConfirmation(o, now) ? "D" : "N" : MARK_BY_STATE[state];
+      const record = records.get(o.key);
+      const plan = exactAmount(o.doseMg);
+      const amount = mark === "L" ? record?.amountMg : null;
+      const recorded = amount ? exactAmount(amount) : null;
+      const asPlanned = !!amount && new Exact(amount).equals(o.doseMg);
+      plans.add(plan);
+      const comparisons = byDay.get(day) ?? [];
+      comparisons.push({ key: o.key, name, plan, recorded, asPlanned, mark, note: record?.notes ?? "" });
+      byDay.set(day, comparisons);
+
+      const index = daysBetween(days[0], day);
+      const minutes = Number(wall.slice(11, 13)) * 60 + Number(wall.slice(14, 16));
+      const x = n <= 1 ? minutes / 1440 : (index + minutes / 1440 - 0.5) / (n - 1);
+      const when = `${formatMonthDay(day)} ${clock12(wall.slice(11, 16))}`;
+      const detail = recorded ?? (mark === "L" ? MARK_LABELS.L : `${plan} · ${MARK_LABELS[mark]}`);
+      const label = `${name} · ${detail} · ${when}`;
+      lane.dots.push({ x: Math.min(1, Math.max(0, x)), dayX: dayX(index, n), mark, label });
     }
-    lanes.set(peptideId, lane);
+    if (lane.dots.length) lanes.set(peptideId, lane);
   }
-  return [...lanes.values()]
-    .filter((lane) => lane.dots.length)
-    .map((lane) => ({ ...lane, dots: lane.dots.sort((a, b) => a.x - b.x) }))
-    .sort((a, b) => a.name.localeCompare(b.name));
+  const tracks = [...lanes.values()].sort((a, b) => a.name.localeCompare(b.name));
+  for (const track of tracks) track.dots.sort((a, b) => a.x - b.x);
+  return { tracks, byDay, commonPlan: plans.size === 1 ? [...plans][0] : null };
 }
 
 // ── Measurement ─────────────────────────────────────────────────────────────
@@ -285,7 +290,7 @@ export function effectRows(checkIns: readonly CheckIn[]): EffectRow[] {
 
 export type CheckInRow = {
   day: string;
-  /** "Thu Sep 24" */
+  /** "Thu, Sep 24" */
   date: string;
   today: boolean;
   feeling: number;
@@ -303,6 +308,9 @@ export type CheckInRow = {
   phase: string;
   /** "Compound A 0.45 mg" doses recorded that day, or "No doses recorded this day"; null without a cycle. */
   doses: string | null;
+  /** Phase changes, off days and other cycles' logs outside the comparison. */
+  context: string;
+  comparisons: DoseComparison[];
 };
 
 // ── The screen ──────────────────────────────────────────────────────────────
@@ -344,6 +352,8 @@ export type ProgressScreen = {
     axis: { x: number; text: string; wide: string }[];
   };
   tracks: DoseTrack[];
+  /** A range-wide amount only when every occurrence has the same plan. */
+  commonPlan: string | null;
   measure: MeasureCard | null;
   tiles: {
     skipped: { value: string; context: string } | null;
@@ -430,6 +440,7 @@ export function progressScreen(input: ProgressScreenInput): ProgressScreen {
   const occurrences = cycle
     ? [...planOccurrences(cycle.revisions, confirmations).values()].flat().filter((o) => o.localDate >= countFrom && o.localDate <= to)
     : [];
+  const timeline = cycle ? doseTimeline(cycle, confirmations, input.peptides, days, input.now) : null;
   const stats = cycle ? adherence(occurrences, input.now) : null;
   const doses = cycle ? dosesByDay(input.cycles, input.confirmations, input.peptides, { from, to }) : null;
   const effectDays = inCount.filter((c) => reportedEffects(c).length > 0).length;
@@ -453,7 +464,8 @@ export function progressScreen(input: ProgressScreenInput): ProgressScreen {
       preCycle,
       axis,
     },
-    tracks: cycle ? doseTracks(cycle, confirmations, input.peptides, days, input.now) : [],
+    tracks: timeline?.tracks ?? [],
+    commonPlan: timeline?.commonPlan ?? null,
     // Every check-in given: the baseline may be before the range.
     measure: measureCard(shown, days, cycleStart),
     tiles: {
@@ -467,9 +479,21 @@ export function progressScreen(input: ProgressScreenInput): ProgressScreen {
       .sort((a, b) => b.day.localeCompare(a.day))
       .map((c) => {
         const dayDoses = doses?.get(c.day) ?? [];
+        const comparisons = timeline?.byDay.get(c.day) ?? [];
+        const phases = cycle ? phaseLines(cycle, c.day, input.peptides) : [];
+        const phase = phases.map((p) => p.text).join(" · ");
+        const logged = doses === null ? null : dayDoses.length ? dayDoses.map((d) => d.text).join(", ") : NO_DOSES;
+        const context = comparisons.length
+          ? [
+              ...phases
+                .filter((p) => !comparisons.some((d) => d.key.startsWith(p.planId + ":") && d.plan === p.amount))
+                .map((p) => p.text),
+              ...dayDoses.filter((dose) => !comparisons.some((d) => d.key === dose.key)).map((d) => d.text),
+            ]
+          : [phase, logged];
         return {
           day: c.day,
-          date: formatDay(c.day),
+          date: shortDate(c.day),
           today: c.day === today,
           feeling: c.feeling,
           feelingText: `${c.feeling} · ${FEELING_WORDS[c.feeling]}`,
@@ -478,8 +502,10 @@ export function progressScreen(input: ProgressScreenInput): ProgressScreen {
           measure: c.measurement ? `${c.measurement.name} ${c.measurement.value} ${c.measurement.unit}` : "",
           measureName: c.measurement?.name ?? "",
           measureValue: c.measurement ? `${c.measurement.value} ${c.measurement.unit}` : "",
-          phase: cycle ? phaseLine(cycle, c.day, input.peptides) : "",
-          doses: doses === null ? null : dayDoses.length ? dayDoses.join(", ") : NO_DOSES,
+          phase,
+          doses: logged,
+          context: context.filter(Boolean).join(" · "),
+          comparisons,
         };
       }),
     sparse: input.total < 3 ? SPARSE : "",

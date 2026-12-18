@@ -272,7 +272,9 @@ test("a template copy stays the researcher's own when the admin edits the templa
   // Edit future plan: the builder shows the copy, and a dose change is saved as revision 2.
   await page.goto(`${APP_ORIGIN}/app/cycles/${copied.id}/edit`);
   await expect(page.getByTestId("builder-title")).toHaveText("Edit cycle");
-  await expect(page.locator(".zbp > header > b")).toHaveText([A, B]);
+  await expect(page.getByTestId("edit-plan").locator("b")).toHaveText([A, B]);
+  await (await hydrated(page.getByTestId("edit-cycle-fields"))).click();
+  await page.getByTestId("edit-plan").first().click();
   const dose = await hydrated(page.getByLabel(/Amount/).first());
   await expect(dose).toHaveValue("400");
   await dose.fill("500");

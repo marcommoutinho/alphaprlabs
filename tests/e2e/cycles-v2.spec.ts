@@ -167,7 +167,7 @@ for (const { device, viewport, colorScheme } of DEVICES) {
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(seed.name);
       await expect(page.getByTestId("cycle-now").locator("b")).toHaveText("4/56");
       await expect(page.locator(".stats .sx b").first()).toHaveText("2");
-      await expect(page.locator(".ob-rc")).toContainText("Due now");
+      await expect(page.locator(".ob-rc .dsum")).toHaveText("1 due now");
       const plans = page.getByTestId("cycle-plan-card");
       await expect(plans).toHaveCount(2);
       await plans.first().locator("summary").click();
@@ -300,6 +300,7 @@ for (const { device, viewport, colorScheme } of DEVICES) {
       await (await hydrated(page.getByRole("link", { name: "Edit future plan" }))).click();
       await expect(page).toHaveURL(`${APP_ORIGIN}/app/cycles/${cycleId}/edit`);
       await expect(page.getByTestId("builder-title")).toHaveText("Edit cycle");
+      await (await hydrated(page.getByTestId("edit-plan").first())).click();
       await (await hydrated(page.getByLabel(/Amount/).first())).fill("300");
       await page.getByRole("button", { name: "Save cycle" }).click();
       await expect(page.getByRole("status").filter({ hasText: "Future plan updated. Recorded history is unchanged." })).toBeVisible();
@@ -328,7 +329,8 @@ test.describe("editing a cycle: mixes, peptides and ending a phase", () => {
 
     async function saveEdit(clear: boolean) {
       await page.goto(`${APP_ORIGIN}/app/cycles/${seed.cycleId}/edit`);
-      const first = page.locator(".zbp").first();
+      const first = page.getByRole("region", { name: seed.A, exact: true });
+      await (await hydrated(first.getByTestId("edit-plan"))).click();
       await (await hydrated(first.getByText("Vial calculator"))).click();
       await expect(first.getByLabel("Vial (mg)", { exact: true })).toHaveValue("10");
       await expect(first.getByLabel("BAC water")).toHaveValue("2");
@@ -387,7 +389,8 @@ test.describe("editing a cycle: mixes, peptides and ending a phase", () => {
     await signIn(page, email);
 
     await page.goto(`${APP_ORIGIN}/app/cycles/${cycleId}/edit`);
-    const selection = page.locator(".zbp").filter({ hasText: C });
+    const selection = page.getByRole("region", { name: C, exact: true });
+    await (await hydrated(selection.getByTestId("edit-plan"))).click();
     await (await hydrated(selection.getByRole("button", { name: "Remove", exact: true }))).click();
     await expect(selection).toHaveCount(0);
     await addPeptide(page, C);
@@ -442,6 +445,7 @@ test.describe("editing a cycle: mixes, peptides and ending a phase", () => {
     await signIn(page, email);
 
     await page.goto(`${APP_ORIGIN}/app/cycles/${cycleId}/edit`);
+    await (await hydrated(page.getByTestId("edit-plan").first())).click();
     await (await hydrated(page.getByText("Days and units").first())).click();
     await expect(page.getByTestId("builder-phase")).toHaveCount(3);
     await page.getByTestId("phase-editor").getByRole("button", { name: "End it now" }).click();

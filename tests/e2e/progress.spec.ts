@@ -7,10 +7,11 @@ import { expect, test, type Page } from "@playwright/test";
 import { APP_ORIGIN } from "../../playwright.config";
 import { addDays } from "../../src/lib/cycles/rules";
 import { CSV_HEADER } from "../../src/lib/progress/csv";
-import { CHECK_IN_CHANGED, CHECK_IN_SAVED, checkInDay, FEELING_REQUIRED, NO_CYCLE_OPTION, NO_DOSES, NOT_EVIDENCE } from "../../src/lib/progress/rules";
+import { CHECK_IN_CHANGED, CHECK_IN_SAVED, checkInDay, FEELING_REQUIRED, NO_CYCLE_OPTION, NO_DOSES, NOT_EVIDENCE, PROGRESS_TIME_ZONE } from "../../src/lib/progress/rules";
 import { formatMonthDay } from "../../src/lib/format";
 import { createCycle, interval, plan, tag } from "../support/cycles";
-import { d, NOON, noonZoneInstant } from "../support/noon";
+import { resolveLocal } from "../../src/lib/schedule/zone";
+import { d, NOON } from "../support/noon";
 import { ensureAccount, hydrated, ok, serviceClient, signedInClient, signInAs, uniqueEmail } from "../support/local-supabase";
 import { psql, quote } from "../support/psql";
 import { seedPeptide } from "../support/today";
@@ -22,7 +23,7 @@ const paper = (page: Page) => page.evaluate(() => getComputedStyle(document.body
 
 /**
  * A researcher with a cycle (A 0.4 mg every 2 days at 08:00 from 8 days ago;
- * the dose 2 days ago taken) and six check-ins over the last week, none
+ * the dose 2 days ago logged at 0.3 mg) and five check-ins over the last week, none
  * today: t-6 3 (Weight 82.4), t-5 3 (Headache), t-4 4, t-3 none (a gap),
  * t-2 4 (Weight 81.8), t-1 5 (Weight 81.6, a note with a comma).
  */
@@ -34,7 +35,10 @@ async function seed(label: string) {
   const aId = await seedPeptide(A);
   const db = await signedInClient(email);
   const cycleName = `Progress cycle ${t}`;
-  const cycleId = await createCycle(db, { name: cycleName, timeZone: NOON, plans: [plan(aId, [interval(d(-8), d(20), "0.4", 2, "08:00")])] });
+  const today = checkInDay(new Date());
+  const day = (n: number) => addDays(today, n);
+  const takenAt = resolveLocal(day(-2), "08:00", PROGRESS_TIME_ZONE).instant.toString();
+  const cycleId = await createCycle(db, { name: cycleName, timeZone: PROGRESS_TIME_ZONE, plans: [plan(aId, [interval(day(-8), day(20), "0.4", 2, "08:00")])] });
   const [phase] = await ok(
     serviceClient().from("cycle_revision_phases").select("plan_id, phase_id, cycle_revision_plans!inner(cycle_id)").eq("cycle_revision_plans.cycle_id", cycleId),
     "phase",
@@ -43,17 +47,16 @@ async function seed(label: string) {
     db.rpc("confirm_dose", {
       p_request_key: randomUUID(),
       p_occurrence_key: `${phase.plan_id}:${phase.phase_id}:3`,
-      p_seen_scheduled_at: noonZoneInstant(d(-2), "08:00"),
+      p_seen_scheduled_at: takenAt,
       p_seen_dose_mg: "0.4",
       p_seen_mixture_version_id: null as unknown as string,
-      p_amount_mg: "0.4",
-      p_actual_at: noonZoneInstant(d(-2), "08:00"),
+      p_amount_mg: "0.3",
+      p_notes: "Vial ran short",
+      p_actual_at: takenAt,
       p_site: "",
     }),
     "confirm_dose",
   );
-  const today = checkInDay(new Date());
-  const day = (n: number) => addDays(today, n);
   const weight = (value: string) => `'Weight', ${value}, 'kg', now()`;
   const none = "null, null, null, null";
   const rows = [
@@ -97,16 +100,20 @@ test.describe("phone, light", () => {
     // The cycle's lane: the dose taken, today's still to take.
     await expect(now.getByRole("img", { name: `${A}: 1 dose taken in this range` })).toBeVisible();
 
-    // Check-ins are at day centres. Dose ticks share the axis but retain their time within each day.
+    // Lane labels sit beside the ticks. Both charts use the same relative day scale.
     const chart = await now.getByTestId("feeling-chart").locator("svg").boundingBox();
     const lane = now.getByTestId("dose-track").getByRole("img");
     const laneBox = await lane.boundingBox();
-    expect(laneBox!.x).toBeCloseTo(chart!.x, 0);
-    expect(laneBox!.width).toBeCloseTo(chart!.width, 0);
+    expect(laneBox!.x - chart!.x).toBeCloseTo(106, 0);
+    expect(laneBox!.width + 106).toBeCloseTo(chart!.width, 0);
+    await expect(lane.locator("i.xM")).toHaveCount(2);
+    await expect(lane.locator("i.xL")).toHaveCount(1);
+    await expect(lane.locator("i.xN, i.xD")).toHaveCount(1);
     const checkIn = await now.getByTestId("feeling-chart").locator("circle").nth(3).boundingBox();
-    const dose = await lane.locator("i").first().boundingBox();
-    const centres = Math.abs(checkIn!.x + checkIn!.width / 2 - (dose!.x + dose!.width / 2));
-    expect(centres).toBeLessThan(chart!.width / 12);
+    const dose = await lane.locator("i.xL").boundingBox();
+    const checkInX = (checkIn!.x + checkIn!.width / 2 - chart!.x) / chart!.width;
+    const doseX = (dose!.x + dose!.width / 2 - laneBox!.x) / laneBox!.width;
+    expect(checkInX - doseX).toBeCloseTo((4 / 24 / 6) * (284 / 300), 2);
 
     const measure = page.getByTestId("measure-card");
     // 82.4 kg → 81.6 kg, shown in lb: 181.7 → 179.9.
@@ -127,8 +134,20 @@ test.describe("phone, light", () => {
     await expect(rows).toHaveCount(5);
     await expect(rows.first()).toHaveAttribute("data-day", day(-1));
     await expect(rows.first()).toContainText("5 · Great");
-    await expect(rows.first()).toContainText("Slept 8h, felt sharp");
-    await expect(rows.first()).toContainText("Weight 179.9 lb");
+    await expect(page.getByText("Plan 400 mcg each · only differences are listed")).toBeVisible();
+    const changed = rows.nth(1);
+    const expand = await hydrated(changed.getByRole("button"));
+    await expect(expand).toContainText(`${A} 300 mcg of 400 mcg`);
+    await expect(expand).toHaveAttribute("aria-expanded", "false");
+    await expand.click();
+    await expect(expand).toHaveAttribute("aria-expanded", "true");
+    const comparison = changed.getByRole("table");
+    await expect(comparison.getByRole("columnheader")).toHaveText(["Peptide", "Plan", "Recorded"]);
+    await expect(comparison.getByRole("cell")).toHaveText([`${A}Vial ran short`, "400 mcg", "300 mcg"]);
+    await rows.first().getByRole("button").click();
+    await expect(comparison).toBeHidden();
+    await expect(rows.first().getByText("Slept 8h, felt sharp")).toBeVisible();
+    await expect(rows.first().getByText("Weight 179.9 lb")).toBeVisible();
     await expect(page.locator(`[data-testid=progress-row][data-day="${day(-3)}"]`)).toHaveCount(0);
     await expect(page.getByText(NOT_EVIDENCE)).toBeVisible();
     expect(await noSideScroll(page)).toBe(true);
@@ -150,9 +169,7 @@ test.describe("phone, light", () => {
     await expect(tile(page, "tile-check-ins").locator("[data-slot=value]")).toHaveText("6");
     await expect(rows.first()).toHaveAttribute("data-day", day(0));
     await expect(rows.first()).toContainText("5 · Great");
-    // Six rows: the phone shows five, then all.
-    await expect(rows).toHaveCount(5);
-    await page.getByRole("button", { name: "See all" }).click();
+    // The compact list shows every check-in in the selected range.
     await expect(rows).toHaveCount(6);
 
     // Edit today's: the sheet starts from it.
@@ -204,6 +221,7 @@ test.describe("phone, light", () => {
     // Yesterday: the phase, no doses.
     const rows = page.getByTestId("progress-row");
     await expect(rows).toHaveCount(1);
+    await (await hydrated(rows.first().getByRole("button"))).click();
     await expect(rows.first().locator("[data-slot=beside]")).toHaveText(`${A}: 400 mcg · ${NO_DOSES}`);
 
     // Check in: the feeling is required.
@@ -226,13 +244,14 @@ test.describe("phone, light", () => {
     const todayRow = page.locator(`[data-testid=progress-row][data-day="${today}"]`);
     await expect(rows.first()).toHaveAttribute("data-day", today);
     await expect(todayRow.locator("[data-slot=feeling]")).toHaveText("4 · Good");
-    await expect(todayRow).toContainText("Slept better.");
+    await todayRow.getByRole("button", { name: /4 · Good/ }).click();
+    await expect(todayRow.getByText("Slept better.")).toBeVisible();
     await expect(todayRow).toContainText("Headache · Weight 181.6 lb");
-    await expect(todayRow.locator("[data-slot=beside]")).toHaveText(`${A}: 400 mcg · ${A} 400 mcg`);
+    await expect(todayRow.getByRole("cell")).toHaveText([`1 logged as planned${A}`, "400 mcg", "400 mcg"]);
 
-    // The edit sheet starts from what was saved.
+    // Both the header and today's expanded row offer editing.
     await expect(page.getByTestId("progress-check-in")).toHaveText("Edit today's check-in");
-    await page.getByTestId("progress-check-in").click();
+    await todayRow.getByRole("button", { name: "Edit today's check-in" }).click();
     const edit = page.getByRole("dialog", { name: "Today's check-in" });
     await expect(edit.getByRole("radio", { name: "4 · Good" })).toHaveAttribute("aria-checked", "true");
     await expect(edit.getByRole("button", { name: "Headache", exact: true })).toHaveAttribute("aria-pressed", "true");
@@ -258,7 +277,7 @@ test.describe("phone, light", () => {
     await expect(todayRow).not.toContainText("Headache");
     await expect(todayRow).not.toContainText("Slept better.");
     await expect(todayRow).toContainText("Weight 181.6 lb");
-    await expect(todayRow.locator("[data-slot=beside]")).toHaveText(`${A}: 400 mcg · ${A} 400 mcg`);
+    await expect(todayRow.getByRole("cell")).toHaveText([`1 logged as planned${A}`, "400 mcg", "400 mcg"]);
 
     // The stale tab can't overwrite it.
     await stale.getByRole("radio", { name: "5 · Great" }).click();
@@ -289,6 +308,39 @@ test.describe("phone, light", () => {
   });
 });
 
+test("matching marks share one lane, while a narrow phone shows all six actual plans", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  const email = uniqueEmail("progress-six");
+  const researcherId = await ensureAccount({ email, name: "Progress Six", role: "researcher" });
+  const names = Array.from({ length: 6 }, (_, i) => `Progress ${i} ${"long".repeat(7)} ${tag()}`);
+  const ids = await Promise.all(names.map(seedPeptide));
+  const today = checkInDay(new Date());
+  const yesterday = addDays(today, -1);
+  await createCycle(await signedInClient(email), {
+    timeZone: PROGRESS_TIME_ZONE,
+    plans: ids.map((id, i) => plan(id, [interval(yesterday, addDays(today, 10), i === 5 ? "1" : "0.4", 1)])),
+  });
+  psql(`insert into public.progress_check_ins (owner_id, day, feeling, effects, note) values (${quote(researcherId)}, ${quote(yesterday)}, 3, '{None}', '');`);
+  await openProgress(page, email);
+  const lane = page.getByTestId("dose-track");
+  await expect(lane).toHaveCount(1);
+  await expect(lane).toContainText("All 6 peptides");
+  await expect(lane.getByRole("img")).toHaveAccessibleName(new RegExp(names[0]));
+  await expect(page.getByText(/only differences are listed/)).toHaveCount(0);
+  const row = page.getByTestId("progress-row");
+  const button = await hydrated(row.getByRole("button", { name: /6 open/ }));
+  await expect(row.locator(".dg .xM")).toHaveCount(6);
+  await button.press("Enter");
+  await expect(row.getByRole("row")).toHaveCount(7);
+  await expect(row.getByRole("cell", { name: "Open" })).toHaveCount(6);
+  await expect(row.getByRole("cell", { name: "400 mcg" })).toHaveCount(5);
+  await expect(row.getByRole("cell", { name: "1 mg" })).toHaveCount(1);
+  await expect(row.getByText(names[0])).toBeVisible();
+  expect(await noSideScroll(page)).toBe(true);
+  await button.press("Enter");
+  await expect(row.getByRole("table")).toBeHidden();
+});
+
 test.describe("phone, dark", () => {
   test.use({ viewport: PHONE, colorScheme: "dark" });
 
@@ -301,8 +353,8 @@ test.describe("phone, dark", () => {
     await expect(page.getByLabel("Cycle", { exact: true })).toHaveCount(0);
     await expect(page.getByTestId("feeling-label")).toHaveText("Feeling · 30-day average");
     await expect(page.getByTestId("feeling-average")).toHaveText("—");
-    await expect(page.getByTestId("feeling-change")).toHaveText("No check-ins in this range");
-    await expect(page.getByTestId("measure-empty")).toBeVisible();
+    await expect(page.getByTestId("progress-empty")).toContainText("No check-ins in this range");
+    await expect(page.getByTestId("feeling-chart").locator("circle")).toHaveCount(0);
     await expect(page.getByTestId("measure-card")).toHaveCount(0);
     await expect(page.getByTestId("progress-empty")).toBeVisible();
     await expect(page.getByRole("link", { name: "Cycle", exact: true })).toHaveCount(0);
@@ -317,9 +369,10 @@ test.describe("phone, dark", () => {
     await expect(row).toHaveCount(1);
     await expect(row).toHaveAttribute("data-day", checkInDay(new Date()));
     await expect(row).toContainText("3 · OK");
-    await expect(row).toContainText("Fatigue");
+    await row.getByRole("button", { name: /3 · OK/ }).click();
+    await expect(row.getByText("Fatigue")).toBeVisible();
     await expect(page.getByTestId("feeling-average")).toHaveText("3.0");
-    await expect(page.getByTestId("measure-empty")).toBeVisible();
+    await expect(page.getByTestId("measure-card")).toHaveCount(0);
     await expect(page.getByTestId("effect-row")).toHaveText(/Fatigue/);
     expect(await noSideScroll(page)).toBe(true);
   });

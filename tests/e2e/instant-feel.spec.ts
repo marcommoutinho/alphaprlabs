@@ -16,7 +16,7 @@ import { hydrated, ok, serviceClient, signedInClient, signInAs } from "../suppor
 import { NOON } from "../support/noon";
 import { shot } from "../support/shots";
 import { holdAction, loseAnswer, stallRefresh } from "../support/stall-refresh";
-import { seedPeptide, seedToday } from "../support/today";
+import { seedPeptide, revealOverdue, seedToday } from "../support/today";
 import { watchVisible } from "../support/watch-visible";
 
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
@@ -34,9 +34,7 @@ async function openLibrary(page: Page) {
 const schedule = (page: Page) => page.getByRole("region", { name: "Schedule", exact: true });
 const logAction = (page: Page) => schedule(page).getByRole("button", { name: /^Log / });
 const logged = (page: Page, name: string) =>
-  schedule(page)
-    .getByRole("button", { name: /, Logged,/ })
-    .filter({ hasText: name });
+  schedule(page).getByRole("button", { name: /, Logged,/ }).and(page.getByRole("button", { name }));
 
 async function signIn(page: Page, email: string) {
   await signInAs(page, APP_ORIGIN, email);
@@ -128,7 +126,8 @@ test("a tab tap shows the tab active and its skeleton before the server answers"
   // Straight away, with the page still on its way: Cycles is the active tab, and its skeleton replaces Today.
   await expect(tab(page, "Cycles")).toHaveAttribute("aria-current", "page");
   await expect(tab(page, "Today")).not.toHaveAttribute("aria-current", "page");
-  await expect(page.locator("main [data-slot=skeleton]").first()).toBeVisible();
+  await expect(page.getByRole("main").getByRole("status", { name: "Loading" })).toBeVisible();
+  await expect(page.getByRole("status", { name: "Loading" }).locator("i").first()).toBeVisible();
   await expect(page.getByTestId("today-hero")).toBeHidden();
   expect(cycles.held()).toBe(1);
   await expect(page).toHaveURL(`${APP_ORIGIN}/app/today`);
@@ -137,7 +136,7 @@ test("a tab tap shows the tab active and its skeleton before the server answers"
   cycles.release();
   await expect(page).toHaveURL(`${APP_ORIGIN}/app/cycles`);
   await expect(heading(page)).toHaveText("Cycles");
-  await expect(page.locator("main [data-slot=skeleton]")).toHaveCount(0);
+  await expect(page.getByRole("main").getByRole("status", { name: "Loading" })).toHaveCount(0);
   await expect(tab(page, "Cycles")).toHaveAttribute("aria-current", "page");
 
   // Back on Today: the tab, then Today itself.
@@ -329,6 +328,7 @@ test.describe("laptop", () => {
     const { email, A, B } = await seedToday("instant-refused");
     await signIn(page, email);
     const hero = page.getByTestId("today-hero");
+    await revealOverdue(page, B);
     const overdueB = page.getByTestId("today-overdue").filter({ hasText: B });
     const rowA = page.locator('[data-testid="today-row"][data-kind="today"]').filter({ hasText: A }).getByTestId("today-row-status");
     await expect(hero.getByTestId("hero-name")).toHaveText(A);
@@ -340,6 +340,7 @@ test.describe("laptop", () => {
     await other.goto(`${APP_ORIGIN}/app/today`);
     await (await hydrated(logAction(other))).click();
     await expect(other.getByRole("status").filter({ hasText: `${A} · 400 mcg logged at ` })).toBeVisible();
+    await revealOverdue(other, B);
     await (await hydrated(other.getByTestId("today-overdue").filter({ hasText: B }).getByRole("button", { name: "Log" }))).click();
     const sheet = other.getByRole("dialog", { name: B });
     await sheet.getByRole("button", { name: /^Log at / }).click();
@@ -372,6 +373,7 @@ test.describe("laptop", () => {
     const { email, A, B } = seeded;
     await signIn(page, email);
     const hero = page.getByTestId("today-hero");
+    await revealOverdue(page, B);
     const overdueB = page.getByTestId("today-overdue").filter({ hasText: B });
     await expect(hero.getByTestId("hero-name")).toHaveText(A);
     await expect(hero.getByTestId("hero-units")).toHaveText("8");
@@ -380,6 +382,7 @@ test.describe("laptop", () => {
     // Elsewhere: B's dose from yesterday is logged (it leaves Today), and A's mixture becomes 10 mg / 4 mL (0.4 mg is 16 units).
     const other = await context.newPage();
     await other.goto(`${APP_ORIGIN}/app/today`);
+    await revealOverdue(other, B);
     await (await hydrated(other.getByTestId("today-overdue").filter({ hasText: B }).getByRole("button", { name: "Log" }))).click();
     const otherSheet = other.getByRole("dialog", { name: B });
     await otherSheet.getByRole("button", { name: /^Log at / }).click();
@@ -420,6 +423,7 @@ test("a refused dose's open sheet whose dose leaves Today on a later refresh say
   const { email, A } = seeded;
   await signIn(page, email);
   const hero = page.getByTestId("today-hero");
+  await revealOverdue(page, A);
   const overdueA = page.getByTestId("today-overdue").filter({ hasText: A });
   await expect(hero.getByTestId("hero-units")).toHaveText("8");
   await expect(overdueA).toBeVisible();
@@ -442,6 +446,7 @@ test("a refused dose's open sheet whose dose leaves Today on a later refresh say
   // Elsewhere the overdue dose is logged; a later refresh here (another save's, say) no longer has it.
   const other = await context.newPage();
   await other.goto(`${APP_ORIGIN}/app/today`);
+  await revealOverdue(other, A);
   await (await hydrated(other.getByTestId("today-overdue").filter({ hasText: A }).getByRole("button", { name: "Log" }))).tap();
   const otherSheet = other.getByRole("dialog", { name: A });
   await otherSheet.getByRole("button", { name: /^Log at / }).tap();
