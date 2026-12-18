@@ -22,7 +22,7 @@ export const metadata: Metadata = {
   manifest: "/manifest.webmanifest",
   icons: {
     icon: "/favicon.ico",
-    apple: { url: "/app-icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
+    apple: { url: "/app-icons/apple-touch-icon.png?v=apex", sizes: "180x180", type: "image/png" },
   },
   // Design v3 §3: the status bar sits on the page's own `paper` colour.
   appleWebApp: { capable: true, title: "Alpha PR Labs", statusBarStyle: "black-translucent", startupImage: launchImages() },

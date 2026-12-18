@@ -85,13 +85,19 @@ test("the app host serves the manifest, icons and a worker that stores only the 
   request,
 }) => {
   const manifest = await (await hostGet(request, APP_ORIGIN, "/manifest.webmanifest")).json();
-  // Opens straight on Today (no redirect before the first paint), on the light `paper` splash.
+  // Opens straight on Today with the Volt background.
   expect(manifest).toMatchObject({ id: "/app", name: "Alpha PR Labs", start_url: "/app/today", scope: "/", display: "standalone" });
   expect([manifest.theme_color, manifest.background_color]).toEqual(["#070907", "#070907"]);
   const icons = manifest.icons as { src: string; sizes: string; purpose: string }[];
   expect(icons.map((icon) => `${icon.sizes} ${icon.purpose}`)).toEqual(["192x192 any", "512x512 any", "512x512 maskable"]);
-  for (const src of [...icons.map((icon) => icon.src), "/app-icons/apple-touch-icon.png"]) {
-    expect((await hostGet(request, APP_ORIGIN, src)).headers()["content-type"]).toBe("image/png");
+  const appleIcon = "/app-icons/apple-touch-icon.png?v=apex";
+  for (const { src, sizes } of [...icons, { src: appleIcon, sizes: "180x180" }]) {
+    const response = await hostGet(request, APP_ORIGIN, src);
+    expect(response.headers()["content-type"]).toBe("image/png");
+    const png = await response.body();
+    // PNG's IHDR stores width and height as two big-endian integers.
+    expect(`${png.readUInt32BE(16)}x${png.readUInt32BE(20)}`).toBe(sizes);
+    expect((await hostGet(request, PUBLIC_ORIGIN, src)).status()).toBe(404);
   }
   const worker = await hostGet(request, APP_ORIGIN, "/sw.js");
   expect(worker.headers()).toMatchObject({
@@ -112,7 +118,7 @@ test("the app host serves the manifest, icons and a worker that stores only the 
 
   await page.goto(`${APP_ORIGIN}/auth`);
   await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("href", "/manifest.webmanifest");
-  await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute("href", "/app-icons/apple-touch-icon.png");
+  await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute("href", appleIcon);
   // Volt is the default across system appearance preferences.
   await expect(page.locator('meta[name="apple-mobile-web-app-status-bar-style"]')).toHaveAttribute("content", "black-translucent");
   await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#070907");

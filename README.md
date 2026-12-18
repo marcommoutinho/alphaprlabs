@@ -41,8 +41,9 @@ researchers, `/admin`, `/auth`). Requires Node 22, Docker and the
    only with `REMINDERS_ENABLED=true` and a `CRON_SECRET`; locally, run
    `npm run reminders:tick` beside the app to call the dispatcher every
    minute (production: Vercel Cron, `vercel.json`). Browsers allow push
-   only over HTTPS or on `localhost`/`*.localhost`. The app icons in `public/app-icons/` come from
-   `scripts/app-icons.sh` (ImageMagick).
+   only over HTTPS or on `localhost`/`*.localhost`. Run `scripts/app-icons.sh`
+   with `rsvg-convert` (librsvg) to regenerate the installed app icons in
+   `public/app-icons/` from `docs/design/research-app/assets/apex.svg`.
 8. **Checks:** `npm run lint`, `npm run typecheck`, `npm test` (Vitest unit
    tests plus `tests/integration`, which run against the local Supabase) and
    `npm run test:e2e` (Playwright; builds and starts the app on port 3100 with
